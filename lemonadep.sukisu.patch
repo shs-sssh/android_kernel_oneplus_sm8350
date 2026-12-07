@@ -435,14 +435,14 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +		ksu_mark_seccomp_reboot_allowed();
 +		pr_info("install fd for manager: %d\n", new_uid);
 +		ksu_install_fd();
-++		return;
++		return;
 +	}
  
 -	if (ksu_is_allow_uid_for_current(new_uid))
 -		goto kill_seccomp;
 +	if (ksu_is_allow_uid_for_current(new_uid)) {
 +		ksu_mark_seccomp_reboot_allowed();
-++		return;
++		return;
 +	}
  
  	// Handle kernel umount
