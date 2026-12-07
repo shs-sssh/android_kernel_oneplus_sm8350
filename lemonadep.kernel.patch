@@ -7099,7 +7099,7 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#include <asm/unistd.h>
  
  /* Not exposed in headers: strictly internal use only. */
-@@ -350,4 +350,30 @@
+@@ -350,5 +351,30 @@
  #endif /* SECCOMP_ARCH_NATIVE */
  
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
@@ -7132,20 +7132,18 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +  * seccomp_run_filters - evaluates all seccomp filters against @sd
 +  *
 +  * @sd: optional seccomp data to be passed to filters
-+@@ -371,7 +398,11 @@
- 	if (WARN_ON(f == NULL))
- 		return SECCOMP_RET_KILL_PROCESS;
++@@ -371,6 +397,11 @@
++	if (WARN_ON(f == NULL))
++		return SECCOMP_RET_KILL_PROCESS;
++ 
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
 +	if (ksu_seccomp_reboot_handshake_allowed(sd))
 +		return SECCOMP_RET_ALLOW;
 +#endif
 +
- 	if (seccomp_cache_check_allow(f, sd))
- 		return SECCOMP_RET_ALLOW;
- 
-+ 	/*
-+ 	 * All filters in the list are evaluated and the lowest BPF return
-+ 	 */diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
++	if (seccomp_cache_check_allow(f, sd))
++		return SECCOMP_RET_ALLOW;
++ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
 @@ -108,6 +108,15 @@
