@@ -7093,13 +7093,15 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -29,2 +29,3 @@
+@@ -29,4 +29,5 @@
  #include <linux/syscalls.h>
  #include <linux/sysctl.h>
 +#include <asm/unistd.h>
-@@ -350,1 +350,27 @@
+ 
+ /* Not exposed in headers: strictly internal use only. */
+@@ -350,3 +351,29 @@
  #endif /* SECCOMP_ARCH_NATIVE */
-+
+ 
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
 +static bool ksu_seccomp_reboot_handshake_allowed(const struct seccomp_data *sd)
 +{
@@ -7125,14 +7127,17 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +	return false;
 +}
 +#endif
-@@ -371,2 +398,6 @@
+@@ -371,5 +398,9 @@
  	if (WARN_ON(f == NULL))
  		return SECCOMP_RET_KILL_PROCESS;
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
 +	if (ksu_seccomp_reboot_handshake_allowed(sd))
 +		return SECCOMP_RET_ALLOW;
 +#endif
-
++
++	if (seccomp_cache_check_allow(f, sd))
++		return SECCOMP_RET_ALLOW;
++
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
@@ -7479,19 +7484,25 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
 diff --git a/include/linux/sched.h b/include/linux/sched.h
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
-@@ -1130,1 +1130,5 @@
+@@ -1130,3 +1130,7 @@
  	struct seccomp			seccomp;
+ 
 +#ifdef CONFIG_KSU
 +	/* Per-task authorization for the KSU reboot-magic FD handshake. */
 +	bool				ksu_seccomp_reboot_allowed;
 +#endif
++
++	/* Thread group tracking: */
 diff --git a/kernel/fork.c b/kernel/fork.c
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
-@@ -1989,3 +1989,6 @@
+@@ -1989,5 +1989,8 @@
  	p = dup_task_struct(current, node);
  	if (!p)
  		goto fork_out;
+ 
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
++
++	cpufreq_task_times_init(p);
