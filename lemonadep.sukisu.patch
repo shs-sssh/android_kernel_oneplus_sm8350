@@ -346,30 +346,6 @@ diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
  
  	if (profile->flags & FLAG_KSU_NO_NEW_PRIVS) {
  		set_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT);
-diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
-index d171463335ae1823a93588fd05d14ce0f1969899..e401e6060c0ec8e08523de5ac007ad2764c791f2 100644
---- a/kernel/selinux/sepolicy.c
-+++ b/kernel/selinux/sepolicy.c
-@@ -345,9 +345,15 @@ static bool add_rule_raw(struct policydb *db, struct type_datum *src, struct typ
- 		}
- 
- #ifdef CONFIG_KSU_SUSFS
--		// track the allowed bits before inversion, SUSFS evades avc log
--		// spoofing based on this per type/class bitmap
--		susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
-+		{
-+			struct type_datum *ksu_domain_type =
-+				symtab_search(&db->p_types, "ksu");
-+			/* Record KSU's allow rules only; do not rewind third-party rules. */
-+			if (effect == AVTAB_ALLOWED && ksu_domain_type &&
-+			    src->value == ksu_domain_type->value)
-+				susfs_add_sus_avd_allowed_by_type(src->value, tgt->value,
-+							  cls->value, node->datum.u.data);
-+		}
- #endif // CONFIG_KSU_SUSFS
- 
- 		if (invert) {
-
 diff --git a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
 index a6d606a9b2896373c8658ae66f1f6b2315a8a6cd..0cc469520efd9a0c64ccfa68ac8b598853df0855 100644
 --- a/kernel/supercall/supercall.c
