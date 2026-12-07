@@ -7128,16 +7128,16 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#endif
 +}
 +#endif
-++#ifdef CONFIG_KSU
-++static inline bool ksu_seccomp_cache_allowed(const struct seccomp_data *sd)
-++{
-++	if (sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
-++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
-++#ifdef CONFIG_COMPAT
-++	if (sd->arch == SECCOMP_ARCH_COMPAT &&
-++	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
-++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
-++#endif
++#ifdef CONFIG_KSU
++static inline bool ksu_seccomp_cache_allowed(const struct seccomp_data *sd)
++{
++	if (sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
++#ifdef CONFIG_COMPAT
++	if (sd->arch == SECCOMP_ARCH_COMPAT &&
++	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
++#endif
 ++	return true;
 ++}
 ++#endif
