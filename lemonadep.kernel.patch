@@ -1,29 +1,17 @@
-# 更新时间：2026-12-07 22:27（新加坡时间）
+# 更新时间：2026-12-07 22:48（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ Linux 5.4 内核补丁
 # 基线：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0。
-# SUSFS 移植来源：simonpunk/susfs4ksu 仓库的 gki-android12-5.10 分支（Android 12 / Linux 5.10）。
-# 应用顺序：先对干净的目标内核源码应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
+# SUSFS 移植来源：simonpunk/susfs4ksu 仓库的 gki-android12-5.10 分支。
+# 应用顺序：先应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
 #
-# 本补丁功能：
-# 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
-# 2. SUSFS 核心：提供 fs/susfs.c、include/linux/susfs.h 和 susfs_def.h，并在 Linux 5.4 对应的 VFS、dcache、procfs 等路径执行 SUSFS 处理。
-# 3. SUS_PATH：按规则隐藏指定文件和目录，并在路径查找、目录项及 dcache 查询过程中执行过滤。
-# 4. SUS_MOUNT：隐藏指定挂载及挂载 ID，并过滤 mount、mountinfo、proc 挂载列表和 fdinfo 中的相关信息。
-# 5. SUS_MAP：过滤指定文件的内存映射信息，覆盖 maps、map_files、pagemap 及相关远程内存检查路径。
-# 6. SUS_KSTAT：伪装指定文件的 stat/statfs、设备号和 inode 等属性，并处理 proc fd、映射及文件通知信息中的泄漏路径。
-# 7. OPEN_REDIRECT：在 Linux 5.4 的路径解析、VFS 打开、临时文件、O_PATH、readlink 和 proc 显示路径中执行路径重定向。
-# 8. UID 优先级过滤：在 ioprio_get/set 与 getpriority/setpriority 中，根据 SUSFS 规则限制对指定目标 UID 的优先级查询和设置。
-# 9. SELinux 隐藏与伪装：识别 KSU 域，并对 SELinux 状态、策略规则和 AVC 信息进行隐藏或伪装，支持上下文转换及 inode SELinux 标签设置。
-# 10. 系统信息伪装：支持 uname、/proc/cmdline 等系统信息的伪装处理。
-# 11. 执行路径处理：在 execve/execveat 流程中调用 KSU sucompat 前置与后置处理及 preinit 文件处理；处理失败时回退原执行路径并清理临时 FD。
-# 12. KSU 辅助调用：在 faccessat/stat、init.rc 读取、reboot 和 input event 等内核路径中调用对应的 KSU 处理逻辑。
-# 13. Seccomp：按当前任务 ABI 将 reboot syscall 加入对应 seccomp_filter 的 allow-cache；缓存属于 filter，共享该 filter 的任务共享缓存命中，不附加 task 级授权位。
-# 14. QRTR 待机唤醒策略：按 Sensor、Modem、ADSP 服务类别筛选消息，避免无需唤醒 AP 的服务及控制流量触发唤醒。
-# 15. GLINK 待机唤醒策略：按通道识别 IPCRTR、PMIC_LOGS 等消息，过滤完成通知和非关键日志数据造成的无效唤醒。
-# 16. zRAM 压缩：使用 LZ4 作为默认压缩算法，并启用对应的 CRYPTO_LZ4 支持。
-# 17. IPA/eMBMS 接口：导出 embms_tm_multicast_recv 回调符号供相关模块使用；IPA 客户端没有回调时不输出空回调错误日志。
-# 18. KSU/SUSFS 符号隐藏：在 kallsyms 生成阶段按符号前缀过滤相关符号，并通过 CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS 控制启用。
-# 19. 内核版本标识：生成内核本地版本字符串时不附加 -dirty 后缀。
+# 功能分类：
+# - 构建与 KSU 集成：内核配置、头文件、调用入口及相关构建接入。
+# - SUSFS 文件系统：路径、挂载、映射、文件属性过滤与路径重定向；包含 UID 优先级过滤。
+# - SELinux 与系统信息：SELinux 隐藏/伪装、上下文及 inode 标签处理，以及系统信息伪装。
+# - KSU 执行与系统调用：execve/sucompat、preinit、faccessat/stat、init.rc、reboot 和 input event 处理。
+# - Seccomp：按 native/compat ABI 将 reboot syscall 加入对应 seccomp_filter 的 allow-cache；共享同一 filter 的任务共享缓存，不使用 task 级授权。
+# - 平台与性能：QRTR/GLINK 待机唤醒过滤、zRAM/LZ4、IPA/eMBMS 接口。
+# - 符号与版本：kallsyms 符号隐藏及移除内核版本字符串的 -dirty 后缀。
 #
 # SUSFS 子功能是否生效取决于 defconfig、Kconfig 和运行时设置。
 # 本补丁不引入 KPM；KPM 的关闭状态由 builtin 构建工作流显式配置。
