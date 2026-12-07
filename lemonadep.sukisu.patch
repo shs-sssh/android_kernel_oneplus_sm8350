@@ -447,7 +447,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  static __always_inline void ksu_handle_setresuid_cred(struct cred *new, const struct cred *old)
  {
  	if (!new || !old)
-@@ -10,28 +31,32 @@
+@@ -10,28 +31,30 @@
 +	if (old_uid != new_uid) {
 +		WRITE_ONCE(current->ksu_seccomp_reboot_allowed, false);
 +		clear_thread_flag(TIF_KSU_MANAGED);
@@ -456,8 +456,6 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  	if (unlikely(!!old_uid))
  		return;
  
-+	WRITE_ONCE(current->ksu_seccomp_reboot_allowed, false);
-+
  	if (IS_ENABLED(CONFIG_KSU_DEBUG))
  		pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
  
@@ -495,15 +493,16 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  	return;
  }
  
-@@ -57,6 +82,7 @@
+@@ -57,6 +80,8 @@
  
  static int handle_zygote_setresuid(uid_t ruid)
  {
 +	WRITE_ONCE(current->ksu_seccomp_reboot_allowed, false);
++	clear_thread_flag(TIF_KSU_MANAGED);
  	// Check if spawned process is isolated service first, and force to do umount if so
  	if (is_isolated_process(ruid)) {
  		susfs_set_current_proc_no_su();
-@@ -67,11 +93,12 @@
+@@ -67,11 +92,12 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
@@ -518,7 +517,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
-@@ -83,9 +110,10 @@
+@@ -83,9 +109,10 @@
  		goto do_umount;
  	}
  
@@ -531,7 +530,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
-@@ -104,6 +132,7 @@
+@@ -104,6 +131,7 @@
  
  static int handle_zygote_next_setresuid(uid_t ruid)
  {
@@ -539,7 +538,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  	// Check if spawned process is isolated service first, and force to do umount if so
  	if (is_isolated_process(ruid)) {
  		susfs_set_current_proc_no_su();
-@@ -115,11 +144,12 @@
+@@ -115,11 +143,12 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
@@ -554,7 +553,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
-@@ -132,9 +162,10 @@
+@@ -132,9 +161,10 @@
  		goto do_susfs_work;
  	}
  
