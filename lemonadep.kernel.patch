@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 11:06（新加坡时间）
+# 更新时间：2026-12-07 11:07（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ Linux 5.4 内核补丁
 # 基线：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0。
 # SUSFS 移植来源：simonpunk/susfs4ksu 仓库的 gki-android12-5.10 分支（Android 12 / Linux 5.10）。
@@ -6,13 +6,13 @@
 #
 # 本补丁功能：
 # 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
-# 2. SUSFS 核心：新增 fs/susfs.c、include/linux/susfs.h 和 susfs_def.h，并接入 Linux 5.4 对应的 VFS、dcache、procfs 等路径。
+# 2. SUSFS 核心：提供 fs/susfs.c、include/linux/susfs.h 和 susfs_def.h，并在 Linux 5.4 对应的 VFS、dcache、procfs 等路径执行 SUSFS 处理。
 # 3. SUS_PATH：按规则隐藏指定文件和目录，并在路径查找、目录项及 dcache 查询过程中执行过滤。
-# 4. SUS_MOUNT：隐藏指定挂载及挂载 ID，同步处理 mount、mountinfo、proc 挂载列表和 fdinfo 等可见信息。
+# 4. SUS_MOUNT：隐藏指定挂载及挂载 ID，并过滤 mount、mountinfo、proc 挂载列表和 fdinfo 中的相关信息。
 # 5. SUS_MAP：过滤指定文件的内存映射信息，覆盖 maps、map_files、pagemap 及相关远程内存检查路径。
 # 6. SUS_KSTAT：伪装指定文件的 stat/statfs、设备号和 inode 等属性，并处理 proc fd、映射及文件通知信息中的泄漏路径。
-# 7. OPEN_REDIRECT：在 Linux 5.4 的路径解析、VFS 打开、临时文件、O_PATH、readlink 和 proc 显示路径中接入重定向处理。
-# 8. UID 优先级过滤：将 SUSFS 优先级 UID 规则接入 ioprio_get/ioprio_set。
+# 7. OPEN_REDIRECT：在 Linux 5.4 的路径解析、VFS 打开、临时文件、O_PATH、readlink 和 proc 显示路径中执行路径重定向。
+# 8. UID 优先级过滤：在 ioprio_get/set 与 getpriority/setpriority 中，根据 SUSFS 规则限制对指定目标 UID 的优先级查询和设置。
 # 9. SELinux 隐藏与伪装：识别 KSU 域，并对 SELinux 状态、策略规则和 AVC 信息进行隐藏或伪装，支持上下文转换及 inode SELinux 标签设置。
 # 10. 系统信息伪装：支持 uname、/proc/cmdline 等系统信息的伪装处理。
 # 11. 执行路径处理：在 execve/execveat 流程中调用 KSU sucompat 前置与后置处理及 preinit 文件处理；处理失败时回退原执行路径并清理临时 FD。
