@@ -10,7 +10,7 @@
 # 3. 优先级 UID 过滤：在 packages.list 更新后重新解析优先级 UID 规则，保持管理器配置与内核过滤表同步。
 # 4. SELinux 策略快照：只记录 KSU 自身新增的 allow 规则，避免后续恢复快照时回滚 Zygisk Next 等第三方组件添加的规则。
 # 5. KSU FD supercall：完善 FD 安装/释放日志，并限制非 root 请求只能由管理器 UID 发起。
-# 6. Seccomp 保留：管理器和 Root 授权分支保留继承的 Seccomp filter，只把当前 ABI 对应的 reboot 系统调用加入内核 action_cache，供 KSU FD 握手使用。
+# 6. Seccomp 保留：只为当前进程组的 KSU FD 握手放行准确的 reboot ABI 与 Magic 参数；普通 reboot 仍执行原 BPF，fork 子进程不继承该例外。
 # 7. KSU 管理进程标记：在 sucompat 的 Seccomp 快速拒绝判断之前检查 TIF_KSU_MANAGED；未标记进程仍遵循原有 Seccomp 限制。
 # 8. 其他修正：减少重复的状态提示日志。
 # 9. chroot 保护：在 execveat、faccessat、newfstatat 的 SU 路径处理前检查当前进程是否处于 chroot。
@@ -402,32 +402,27 @@ index a6d606a9b2896373c8658ae66f1f6b2315a8a6cd..0cc469520efd9a0c64ccfa68ac8b5988
  			pr_err("install ksu fd reply err\n");
  			ksu_close_fd(fd);
 
+diff --git a/kernel/kernel_includes.h b/kernel/kernel_includes.h
+--- a/kernel/kernel_includes.h
++++ b/kernel/kernel_includes.h
+@@ -108,2 +108,3 @@
+ #include <linux/sched.h>
++#include <linux/sched/signal.h>
+ #include <linux/seccomp.h>
 diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 --- a/kernel/hook/setuid_hook.c
 +++ b/kernel/hook/setuid_hook.c
-@@ -1,3 +1,21 @@
-+/* 按当前进程 ABI，只放行 KSU FD 握手所需的 reboot 系统调用。 */
-+static inline void ksu_cache_reboot_for_current(void)
+@@ -1,3 +1,9 @@
++/* Mark this process group only; copy_signal() leaves forked children unmarked. */
++static inline void ksu_mark_reboot_handshake_allowed(void)
 +{
-+	struct seccomp_filter *filter = current->seccomp.filter;
-+
-+	if (current->seccomp.mode != SECCOMP_MODE_FILTER || !filter)
-+		return;
-+
-+	spin_lock_irq(&current->sighand->siglock);
-+#ifdef CONFIG_COMPAT
-+	if (is_compat_task())
-+		ksu_seccomp_allow_cache(filter, SECCOMP_KSU_COMPAT_NR_REBOOT, true);
-+	else
-+#endif
-+		ksu_seccomp_allow_cache(filter, __NR_reboot, false);
-+	spin_unlock_irq(&current->sighand->siglock);
++	WRITE_ONCE(current->signal->ksu_seccomp_reboot_allowed, true);
 +}
 +
  static __always_inline void ksu_handle_setresuid_cred(struct cred *new, const struct cred *old)
  {
  	if (!new || !old)
-@@ -13,26 +31,23 @@
+@@ -13,26 +19,23 @@
  	if (IS_ENABLED(CONFIG_KSU_DEBUG))
  		pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
  
@@ -436,7 +431,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 -	if (unlikely(is_uid_manager(new_uid)))
 -		goto install_ksu_fd;
 +	if (unlikely(is_uid_manager(new_uid))) {
-+		ksu_cache_reboot_for_current();
++		ksu_mark_reboot_handshake_allowed();
 +		pr_info("install fd for manager: %d\n", new_uid);
 +		ksu_install_fd();
 +		set_thread_flag(TIF_KSU_MANAGED);
@@ -446,7 +441,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 -	if (ksu_is_allow_uid_for_current(new_uid))
 -		goto kill_seccomp;
 +	if (ksu_is_allow_uid_for_current(new_uid)) {
-+		ksu_cache_reboot_for_current();
++		ksu_mark_reboot_handshake_allowed();
 +		set_thread_flag(TIF_KSU_MANAGED);
 +		return;
 +	}
@@ -466,7 +461,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  }
  
  #ifdef CONFIG_KSU_SUSFS
-@@ -67,11 +82,12 @@
+@@ -67,11 +70,12 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
@@ -474,14 +469,14 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// - 保留管理器的 Seccomp 过滤器，只放行 KSU FD 握手调用。
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_reboot_handshake_allowed();
  		pr_info("install fd for manager: %d\n", ruid);
  		ksu_install_fd();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
  
-@@ -83,9 +99,10 @@
+@@ -83,9 +87,10 @@
  		goto do_umount;
  	}
  
@@ -489,12 +484,12 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// Root 授权应用也保留 Seccomp，只放行 KSU FD 握手调用。
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_reboot_handshake_allowed();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
  
-@@ -115,11 +132,12 @@
+@@ -115,11 +120,12 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
@@ -502,7 +497,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// - 保留管理器的 Seccomp 过滤器，只放行 KSU FD 握手调用。
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_reboot_handshake_allowed();
  		pr_info("install fd for manager: %d\n", ruid);
  		ksu_install_fd();
 +		set_thread_flag(TIF_KSU_MANAGED);
@@ -517,7 +512,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// Root 授权应用也保留 Seccomp，只放行 KSU FD 握手调用。
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_reboot_handshake_allowed();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}

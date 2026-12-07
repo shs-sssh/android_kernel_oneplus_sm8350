@@ -17,7 +17,7 @@
 # 10. 系统信息处理：支持 uname、/proc/cmdline 等信息伪装，并处理 KSU/SUSFS 相关符号隐藏。
 # 11. execve、sucompat 与 preinit：接入 execve 处理、sucompat 前后置回调和 preinit 文件处理；失败时恢复原执行路径并清理临时 FD。
 # 12. KSU 辅助钩子：接入 faccessat/stat、init.rc 读取、reboot 握手及 input event 等内核调用入口。
-# 13. Seccomp：扩展 KSU 专用 allow-cache 接口，分别处理 ARM64 原生和 ARM32 compat 系统调用；不关闭 Seccomp，也不强制改变过滤模式。
+# 13. Seccomp：仅对当前进程组的 KSU reboot FD 握手放行精确 ABI/参数组合；普通 reboot 仍走 BPF，fork 子进程不继承例外。
 # 14. QRTR 待机唤醒策略：细化 Sensor、Modem、ADSP 服务的唤醒条件，过滤不需要唤醒 AP 的服务及控制流量。
 # 15. GLINK 待机唤醒策略：按通道识别 IPCRTR、PMIC_LOGS 等消息，过滤完成通知和非关键日志数据造成的无效唤醒。
 # 16. zRAM：默认压缩算法调整为 LZ4，并选择对应的 CRYPTO_LZ4 支持。
@@ -6078,7 +6078,7 @@ diff --git a/scripts/kallsyms.c b/scripts/kallsyms.c
 +		"ksu_rc_pos",
 +		"ksu_register_feature_handler",
 +		"ksu_resolve_symbol_for_functable_hook",
-+		"ksu_seccomp_allow_cache",
++		"ksu_seccomp_reboot_handshake_allowed",
 +		"ksu_seccomp_clear_cache",
 +		"ksu_selinux_hide_drop_backup_if_unused",
 +		"ksu_selinux_hide_enabled",
@@ -7078,21 +7078,6 @@ index 0db725a5462629661b45d7dc5dda001b4e33013e..55cada11eb8a4b0de35bc85322e6c57c
  	}
  	mutex_unlock(&ipa_pm_ctx->client_mutex);
  
-diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
---- a/include/linux/seccomp.h
-+++ b/include/linux/seccomp.h
-@@ -16,6 +16,11 @@
- #include <asm/seccomp.h>
- 
- struct seccomp_filter;
-+
-+#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
-+extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr,
-+				    bool compat);
-+#endif
- /**
-  * struct seccomp - the state of a seccomp'ed process
-  *
 diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 --- a/arch/arm64/include/asm/seccomp.h
 +++ b/arch/arm64/include/asm/seccomp.h
@@ -7107,29 +7092,59 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -348,6 +348,22 @@
+@@ -25,4 +25,5 @@
+ #include <linux/prctl.h>
+ #include <linux/sched.h>
++#include <linux/sched/signal.h>
+ #include <linux/sched/task_stack.h>
+ #include <linux/seccomp.h>
+@@ -36,3 +37,4 @@
+ #ifdef CONFIG_HAVE_ARCH_SECCOMP_FILTER
+ #include <asm/syscall.h>
+ #endif
++#include <asm/unistd.h>
+@@ -348,4 +350,30 @@
+ 	WARN_ON_ONCE(true);
  	return false;
  }
  #endif /* SECCOMP_ARCH_NATIVE */
-+#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
-+void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr,
-+			     bool compat)
++
++#if defined(CONFIG_KSU) && defined(SECCOMP_ARCH_NATIVE)
++static bool ksu_seccomp_reboot_handshake_allowed(const struct seccomp_data *sd)
 +{
-+	if (!filter || nr < 0)
-+		return;
-+#ifdef SECCOMP_ARCH_NATIVE
-+	if (!compat && nr < SECCOMP_ARCH_NATIVE_NR)
-+		set_bit(nr, filter->cache.allow_native);
++	if (!READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
++		return false;
++
++	if ((u32)sd->args[0] != 0xDEADBEEF)
++		return false;
++
++	if ((u32)sd->args[1] != 0xCAFEBABE
++#ifdef CONFIG_KSU_SUSFS
++	    && (u32)sd->args[1] != 0xFAFAFAFA
++#endif
++	)
++		return false;
++
++	if (sd->arch == SECCOMP_ARCH_NATIVE)
++		return sd->nr == __NR_reboot;
 +#ifdef SECCOMP_ARCH_COMPAT
-+	else if (compat && nr < SECCOMP_ARCH_COMPAT_NR)
-+		set_bit(nr, filter->cache.allow_compat);
++	if (sd->arch == SECCOMP_ARCH_COMPAT)
++		return sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT;
 +#endif
-+#endif
++	return false;
 +}
 +#endif
+@@ -371,5 +399,10 @@ static u32 seccomp_run_filters(const struct seccomp_data *sd,
+ 	if (WARN_ON(f == NULL))
+ 		return SECCOMP_RET_KILL_PROCESS;
  
- /**
-  * seccomp_run_filters - evaluates all seccomp filters against @sd
++#if defined(CONFIG_KSU) && defined(SECCOMP_ARCH_NATIVE)
++	if (ksu_seccomp_reboot_handshake_allowed(sd))
++		return SECCOMP_RET_ALLOW;
++#endif
++
+ 	if (seccomp_cache_check_allow(f, sd))
+ 		return SECCOMP_RET_ALLOW;
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
@@ -7472,4 +7487,26 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
  
  	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
  		add_input_randomness(type, code, value);
-
+diff --git a/include/linux/sched/signal.h b/include/linux/sched/signal.h
+--- a/include/linux/sched/signal.h
++++ b/include/linux/sched/signal.h
+@@ -85,4 +85,7 @@ struct signal_struct {
+ 	refcount_t		sigcnt;
+ 	atomic_t		live;
+ 	int			nr_threads;
++#ifdef CONFIG_KSU
++	bool			ksu_seccomp_reboot_allowed;
++#endif
+ 	struct list_head	thread_head;
+diff --git a/kernel/fork.c b/kernel/fork.c
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -1582,5 +1582,8 @@ static int copy_signal(unsigned long clone_flags, struct task_struct *tsk)
+ 	tsk->signal = sig;
+ 	if (!sig)
+ 		return -ENOMEM;
++#ifdef CONFIG_KSU
++	WRITE_ONCE(sig->ksu_seccomp_reboot_allowed, false);
++#endif
+ 	
+ 	sig->nr_threads = 1;
