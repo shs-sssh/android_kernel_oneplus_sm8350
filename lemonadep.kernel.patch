@@ -7096,7 +7096,8 @@ diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -348,6 +348,40 @@
+@@ -348,9 +348,26 @@
+ 	WARN_ON_ONCE(true);
  	return false;
  }
  #endif /* SECCOMP_ARCH_NATIVE */
@@ -7117,27 +7118,11 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#endif
 +}
 +#endif
-+#endif
-+}
-+#endif
-+#ifdef CONFIG_KSU
-+static inline bool ksu_seccomp_cache_allowed(const struct seccomp_data *sd)
-+{
-+	if (sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
-+		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
-+#ifdef CONFIG_COMPAT
-+	if (sd->arch == SECCOMP_ARCH_COMPAT &&
-+	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
-+		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
-+#endif
-+	return true;
-+}
-+#endif
-+
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
-diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
+  * @sd: optional seccomp data to be passed to filters
+  * @match: stores struct seccomp_filter that resulted in the return value,diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
 @@ -108,6 +108,15 @@
