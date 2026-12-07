@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 14:25（新加坡时间）
+# 更新时间：2026-12-07 22:27（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ Linux 5.4 内核补丁
 # 基线：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0。
 # SUSFS 移植来源：simonpunk/susfs4ksu 仓库的 gki-android12-5.10 分支（Android 12 / Linux 5.10）。
@@ -17,7 +17,7 @@
 # 10. 系统信息伪装：支持 uname、/proc/cmdline 等系统信息的伪装处理。
 # 11. 执行路径处理：在 execve/execveat 流程中调用 KSU sucompat 前置与后置处理及 preinit 文件处理；处理失败时回退原执行路径并清理临时 FD。
 # 12. KSU 辅助调用：在 faccessat/stat、init.rc 读取、reboot 和 input event 等内核路径中调用对应的 KSU 处理逻辑。
-# 13. Seccomp：按上游 action-cache 机制缓存 reboot syscall；共享 filter 中的额外 reboot 命中由当前 task 的授权位限定，任务身份变化时清理授权。
+# 13. Seccomp：按当前任务 ABI 将 reboot syscall 加入对应 seccomp_filter 的 allow-cache；缓存属于 filter，共享该 filter 的任务共享缓存命中，不附加 task 级授权位。
 # 14. QRTR 待机唤醒策略：按 Sensor、Modem、ADSP 服务类别筛选消息，避免无需唤醒 AP 的服务及控制流量触发唤醒。
 # 15. GLINK 待机唤醒策略：按通道识别 IPCRTR、PMIC_LOGS 等消息，过滤完成通知和非关键日志数据造成的无效唤醒。
 # 16. zRAM 压缩：使用 LZ4 作为默认压缩算法，并启用对应的 CRYPTO_LZ4 支持。
