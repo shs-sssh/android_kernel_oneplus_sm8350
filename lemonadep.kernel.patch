@@ -7088,33 +7088,46 @@ diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
  struct seccomp_filter;
 +
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
-+extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr);
++extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr, bool compat);
 +#endif
  /**
   * struct seccomp - the state of a seccomp'ed process
   *
+diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
+--- a/arch/arm64/include/asm/seccomp.h
++++ b/arch/arm64/include/asm/seccomp.h
+@@ -15,4 +15,5 @@
+ #define __NR_seccomp_write_32		__NR_compat_write
+ #define __NR_seccomp_exit_32		__NR_compat_exit
+ #define __NR_seccomp_sigreturn_32	__NR_compat_rt_sigreturn
++#define SECCOMP_KSU_COMPAT_NR_REBOOT	88
+ #endif /* CONFIG_COMPAT */
+
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -348,9 +348,26 @@
+@@ -348,9 +348,29 @@
  	WARN_ON_ONCE(true);
  	return false;
  }
  #endif /* SECCOMP_ARCH_NATIVE */
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
-+void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr)
++void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr, bool compat)
 +{
-+	if (!filter)
++	if (!filter || nr < 0)
 +		return;
 +
-+#ifdef SECCOMP_ARCH_NATIVE
-+	if (nr >= 0 && nr < SECCOMP_ARCH_NATIVE_NR)
-+		set_bit(nr, filter->cache.allow_native);
-+#endif
-+
++	if (compat) {
 +#ifdef SECCOMP_ARCH_COMPAT
-+	if (nr >= 0 && nr < SECCOMP_ARCH_COMPAT_NR)
-+		set_bit(nr, filter->cache.allow_compat);
++		if (nr < SECCOMP_ARCH_COMPAT_NR)
++			set_bit(nr, filter->cache.allow_compat);
++#endif
++		return;
++	}
++
++#ifdef SECCOMP_ARCH_NATIVE
++	if (nr < SECCOMP_ARCH_NATIVE_NR)
++		set_bit(nr, filter->cache.allow_native);
 +#endif
 +}
 +#endif
