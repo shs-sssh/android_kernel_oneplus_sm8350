@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 13:09（新加坡时间）
+# 更新时间：2026-12-07 14:25（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ SukiSU builtin 补丁
 # SukiSU 基线：d8aafb76eeef070dad2dc39161ddf922545fce90。
 # 用途：应用到上述固定 SukiSU 源码树；与 lemonadep.kernel.patch 配套使用。
@@ -333,6 +333,13 @@ diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
  	memcpy(&cred->cap_permitted, &profile->capabilities.effective, sizeof(cred->cap_permitted));
  	memcpy(&cred->cap_bset, &profile->capabilities.effective, sizeof(cred->cap_bset));
  	if (profile->uid != 0) {
+@@ -154,4 +156,5 @@
+ 	commit_creds(cred);
+ 
+-	if (ksu_is_seccomp_enabled())
++	if (ksu_is_seccomp_enabled() &&
++	    !READ_ONCE(current->ksu_seccomp_reboot_allowed))
+ 		disable_seccomp();
 
 diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
 index d171463335ae1823a93588fd05d14ce0f1969899..e401e6060c0ec8e08523de5ac007ad2764c791f2 100644
@@ -411,29 +418,17 @@ diff --git a/kernel/kernel_includes.h b/kernel/kernel_includes.h
 diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 --- a/kernel/hook/setuid_hook.c
 +++ b/kernel/hook/setuid_hook.c
-@@ -1,3 +1,21 @@
-+/* 按当前进程 ABI，只放行 KSU FD 握手所需的 reboot 系统调用。 */
-+static inline void ksu_cache_reboot_for_current(void)
+@@ -1,3 +1,9 @@
++/* Per-task Seccomp authorization; copy_process() clears it for every child. */
++static inline void ksu_mark_seccomp_reboot_allowed(void)
 +{
-+	struct seccomp_filter *filter = current->seccomp.filter;
-+
-+	if (current->seccomp.mode != SECCOMP_MODE_FILTER || !filter)
-+		return;
-+
-+	spin_lock_irq(&current->sighand->siglock);
-+#ifdef CONFIG_COMPAT
-+	if (is_compat_task())
-+		ksu_seccomp_allow_cache(filter, SECCOMP_KSU_COMPAT_NR_REBOOT, true);
-+	else
-+#endif
-+		ksu_seccomp_allow_cache(filter, __NR_reboot, false);
-+	spin_unlock_irq(&current->sighand->siglock);
++	WRITE_ONCE(current->ksu_seccomp_reboot_allowed, true);
 +}
 +
  static __always_inline void ksu_handle_setresuid_cred(struct cred *new, const struct cred *old)
  {
  	if (!new || !old)
-@@ -13,26 +31,23 @@
+@@ -13,26 +19,23 @@
  	if (IS_ENABLED(CONFIG_KSU_DEBUG))
  		pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
  
@@ -442,7 +437,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 -	if (unlikely(is_uid_manager(new_uid)))
 -		goto install_ksu_fd;
 +	if (unlikely(is_uid_manager(new_uid))) {
-+		ksu_cache_reboot_for_current();
++		ksu_mark_seccomp_reboot_allowed();
 +		pr_info("install fd for manager: %d\n", new_uid);
 +		ksu_install_fd();
 +		set_thread_flag(TIF_KSU_MANAGED);
@@ -452,7 +447,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 -	if (ksu_is_allow_uid_for_current(new_uid))
 -		goto kill_seccomp;
 +	if (ksu_is_allow_uid_for_current(new_uid)) {
-+		ksu_cache_reboot_for_current();
++		ksu_mark_seccomp_reboot_allowed();
 +		set_thread_flag(TIF_KSU_MANAGED);
 +		return;
 +	}
@@ -472,7 +467,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  }
  
  #ifdef CONFIG_KSU_SUSFS
-@@ -67,11 +82,12 @@
+@@ -67,11 +70,12 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
@@ -480,14 +475,14 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// - 保留管理器的 Seccomp 过滤器，只放行 KSU FD 握手调用。
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_seccomp_reboot_allowed();
  		pr_info("install fd for manager: %d\n", ruid);
  		ksu_install_fd();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
  
-@@ -83,9 +99,10 @@
+@@ -83,9 +87,10 @@
  		goto do_umount;
  	}
  
@@ -495,12 +490,12 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// Root 授权应用也保留 Seccomp，只放行 KSU FD 握手调用。
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_seccomp_reboot_allowed();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
  
-@@ -115,11 +132,12 @@
+@@ -115,11 +120,12 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
@@ -508,14 +503,14 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// - 保留管理器的 Seccomp 过滤器，只放行 KSU FD 握手调用。
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_seccomp_reboot_allowed();
  		pr_info("install fd for manager: %d\n", ruid);
  		ksu_install_fd();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
  
-@@ -132,9 +150,10 @@
+@@ -132,9 +138,10 @@
  		goto do_susfs_work;
  	}
  
@@ -523,7 +518,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// Root 授权应用也保留 Seccomp，只放行 KSU FD 握手调用。
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
-+		ksu_cache_reboot_for_current();
++		ksu_mark_seccomp_reboot_allowed();
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
