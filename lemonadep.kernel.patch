@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 12:29（新加坡时间）
+# 更新时间：2026-12-07 12:30（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ Linux 5.4 内核补丁
 # 基线：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0。
 # SUSFS 移植来源：simonpunk/susfs4ksu 仓库的 gki-android12-5.10 分支（Android 12 / Linux 5.10）。
@@ -5764,7 +5764,7 @@ index 790c2f514a5558b3ba2773e2792637d6fc47df32..5e1ed7a1f1c7a6f7150b61ac187bd873
  /*
   * this indicates whether you can reboot with ctrl-alt-del: the default is yes
   */
-@@ -317,6 +321,20 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+@@ -317,6 +321,21 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
  	char buffer[256];
  	int ret = 0;
  
