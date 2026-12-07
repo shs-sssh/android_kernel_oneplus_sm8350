@@ -217,7 +217,7 @@ diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
 -		return false;
 -
  	// pass through tagged task from setuid hook
--	if (READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
+-	if (test_thread_flag(TIF_KSU_MANAGED))
 +	if (READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
  		goto check_ptr;
  
