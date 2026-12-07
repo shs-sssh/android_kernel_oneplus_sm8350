@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 11:07（新加坡时间）
+# 更新时间：2026-12-07 11:55（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ SukiSU builtin 补丁
 # SukiSU 基线：d8aafb76eeef070dad2dc39161ddf922545fce90。
 # 用途：应用到上述固定 SukiSU 源码树；与 lemonadep.kernel.patch 配套使用。
@@ -345,6 +345,18 @@ diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
  
  	if (profile->flags & FLAG_KSU_NO_NEW_PRIVS) {
  		set_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT);
+diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
+--- a/kernel/selinux/sepolicy.c
++++ b/kernel/selinux/sepolicy.c
+@@ -347,5 +347,6 @@
+ #ifdef CONFIG_KSU_SUSFS
+ 		// track the allowed bits before inversion, SUSFS evades avc log
+ 		// spoofing based on this per type/class bitmap
+-		susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
++		if (effect == AVTAB_ALLOWED)
++			susfs_add_sus_avd_allowed_by_type(src->value, tgt->value, cls->value, node->datum.u.data);
+ #endif // CONFIG_KSU_SUSFS
+
 diff --git a/kernel/supercall/supercall.c b/kernel/supercall/supercall.c
 index a6d606a9b2896373c8658ae66f1f6b2315a8a6cd..0cc469520efd9a0c64ccfa68ac8b598853df0855 100644
 --- a/kernel/supercall/supercall.c
