@@ -416,7 +416,7 @@ index a6d606a9b2896373c8658ae66f1f6b2315a8a6cd..0cc469520efd9a0c64ccfa68ac8b5988
 diff --git a/kernel/kernel_includes.h b/kernel/kernel_includes.h
 --- a/kernel/kernel_includes.h
 +++ b/kernel/kernel_includes.h
-@@ -108,2 +108,3 @@
+@@ -107,2 +107,3 @@
  #include <linux/sched.h>
 +#include <linux/sched/signal.h>
  #include <linux/seccomp.h>
