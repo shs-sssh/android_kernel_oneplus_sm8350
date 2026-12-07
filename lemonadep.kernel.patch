@@ -7491,6 +7491,6 @@ diff --git a/kernel/fork.c b/kernel/fork.c
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
-+	cpufreq_task_times_init(p);
+ 	cpufreq_task_times_init(p);
  
  	/*
