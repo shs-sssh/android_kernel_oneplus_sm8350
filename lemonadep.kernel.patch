@@ -7482,11 +7482,9 @@ diff --git a/include/linux/sched.h b/include/linux/sched.h
 diff --git a/kernel/fork.c b/kernel/fork.c
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
-@@ -1990,4 +1990,7 @@
+@@ -1990,2 +1990,5 @@
  	if (!p)
  		goto fork_out;
- 
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
- 	cpufreq_task_times_init(p);
