@@ -336,12 +336,14 @@ diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
  	memcpy(&cred->cap_bset, &profile->capabilities.effective, sizeof(cred->cap_bset));
  	if (profile->uid != 0) {
 
-@@ -154,7 +156,4 @@ static int escape_to_root(bool is_forced)
+@@ -154,7 +156,8 @@ static int escape_to_root(bool is_forced)
  	commit_creds(cred);
  
 -	if (ksu_is_seccomp_enabled())
--		disable_seccomp();
--
++	if (ksu_is_seccomp_enabled() &&
++	    !READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
+ 		disable_seccomp();
+ 
  	if (profile->flags & FLAG_KSU_NO_NEW_PRIVS) {
  		set_thread_flag(TIF_KSU_DISABLE_ESCAPE_WITH_ROOT);
 diff --git a/kernel/selinux/sepolicy.c b/kernel/selinux/sepolicy.c
