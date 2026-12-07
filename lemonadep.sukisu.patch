@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 11:56（新加坡时间）
+# 更新时间：2026-12-07 11:57（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ SukiSU builtin 补丁
 # SukiSU 基线：d8aafb76eeef070dad2dc39161ddf922545fce90。
 # 用途：应用到上述固定 SukiSU 源码树；与 lemonadep.kernel.patch 配套使用。
@@ -329,7 +329,7 @@ diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
  #endif
  
 -	memcpy(&cred->cap_effective, &profile->capabilities.effective, sizeof(cred->cap_effective));
-+	cap_for_ksud = profile->capabilities.effective | CAP_DAC_READ_SEARCH;
++	cap_for_ksud = profile->capabilities.effective | (1ULL << CAP_DAC_READ_SEARCH);
 +	memcpy(&cred->cap_effective, &cap_for_ksud, sizeof(cred->cap_effective));
  	memcpy(&cred->cap_permitted, &profile->capabilities.effective, sizeof(cred->cap_permitted));
  	memcpy(&cred->cap_bset, &profile->capabilities.effective, sizeof(cred->cap_bset));
