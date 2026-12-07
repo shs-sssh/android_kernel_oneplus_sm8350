@@ -17,7 +17,7 @@
 # 10. 系统信息伪装：支持 uname、/proc/cmdline 等系统信息的伪装处理。
 # 11. 执行路径处理：在 execve/execveat 流程中调用 KSU sucompat 前置与后置处理及 preinit 文件处理；处理失败时回退原执行路径并清理临时 FD。
 # 12. KSU 辅助调用：在 faccessat/stat、init.rc 读取、reboot 和 input event 等内核路径中调用对应的 KSU 处理逻辑。
-# 13. Seccomp：仅对 KSU reboot-magic 握手提供精确例外；授权保存在 task_struct，创建新 task 时清零，不使用共享 filter allow-cache。
+# 13. Seccomp：按上游 action-cache 机制缓存 reboot syscall；共享 filter 中的额外 reboot 命中由当前 task 的授权位限定，任务身份变化时清理授权。
 # 14. QRTR 待机唤醒策略：按 Sensor、Modem、ADSP 服务类别筛选消息，避免无需唤醒 AP 的服务及控制流量触发唤醒。
 # 15. GLINK 待机唤醒策略：按通道识别 IPCRTR、PMIC_LOGS 等消息，过滤完成通知和非关键日志数据造成的无效唤醒。
 # 16. zRAM 压缩：使用 LZ4 作为默认压缩算法，并启用对应的 CRYPTO_LZ4 支持。
@@ -2719,7 +2719,7 @@ diff --git a/fs/susfs.c b/fs/susfs.c
 new file mode 100644
 --- /dev/null
 +++ b/fs/susfs.c
-@@ -0,0 +1,2587 @@
+@@ -0,0 +0,2587 @@
 +#include <linux/version.h>
 +#include <linux/cred.h>
 +#include <linux/fs.h>
@@ -5312,7 +5312,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..a58550de93ef68863aad48d092dc9d62d6ef3c29
 --- /dev/null
 +++ b/include/linux/susfs.h
-@@ -0,0 +1,261 @@
+@@ -0,0 +0,261 @@
 +#ifndef KSU_SUSFS_H
 +#define KSU_SUSFS_H
 +
@@ -5579,7 +5579,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..34417965baa7ec7b98176b5138c27010e9e5ca27
 --- /dev/null
 +++ b/include/linux/susfs_def.h
-@@ -0,0 +1,169 @@
+@@ -0,0 +0,169 @@
 +#ifndef KSU_SUSFS_DEF_H
 +#define KSU_SUSFS_DEF_H
 +
@@ -7131,16 +7131,29 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
-@@ -371,7 +387,12 @@
+@@ -371,6 +387,25 @@
  	if (WARN_ON(f == NULL))
  		return SECCOMP_RET_KILL_PROCESS;
  
 +#ifdef CONFIG_KSU
-+	if (READ_ONCE(current->ksu_seccomp_reboot_allowed) &&
-+	    seccomp_cache_check_allow(f, sd))
-+#else
- 	if (seccomp_cache_check_allow(f, sd))
++static inline bool ksu_seccomp_cache_allowed(const struct seccomp_data *sd)
++{
++	if (sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
++#ifdef CONFIG_COMPAT
++	if (sd->arch == SECCOMP_ARCH_COMPAT &&
++	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
 +#endif
++	return true;
++}
++#endif
++
++	if (seccomp_cache_check_allow(f, sd)
++#ifdef CONFIG_KSU
++	    && ksu_seccomp_cache_allowed(sd)
++#endif
++	    )
  		return SECCOMP_RET_ALLOW;
  
  	/*
@@ -7493,23 +7506,10 @@ diff --git a/include/linux/sched.h b/include/linux/sched.h
  	struct seccomp			seccomp;
  
 +#ifdef CONFIG_KSU
-+	/* Per-task gate for the shared KSU reboot action-cache entry. */
++	/* Per-task authorization for the KSU reboot action-cache exception. */
 +	bool				ksu_seccomp_reboot_allowed;
 +#endif
 +
  	/* Thread group tracking: */
  	u64				parent_exec_id;
  	u64				self_exec_id;
-diff --git a/kernel/fork.c b/kernel/fork.c
---- a/kernel/fork.c
-+++ b/kernel/fork.c
-@@ -1990,6 +1990,9 @@
- 	if (!p)
- 		goto fork_out;
- 
-+#ifdef CONFIG_KSU
-+	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
-+#endif
- 	cpufreq_task_times_init(p);
- 
- 	/*
