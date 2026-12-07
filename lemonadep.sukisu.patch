@@ -11,7 +11,7 @@
 # 4. SELinux 策略快照：只记录 KSU 自身新增的 allow 规则，避免后续恢复快照时回滚 Zygisk Next 等第三方组件添加的规则。
 # 5. KSU FD supercall：完善 FD 安装/释放日志，并限制非 root 请求只能由管理器 UID 发起。
 # 6. Seccomp 保留：只为当前进程组的 KSU FD 握手放行准确的 reboot ABI 与 Magic 参数；普通 reboot 仍执行原 BPF，fork 子进程不继承该例外。
-# 7. KSU 管理进程标记：在 sucompat 的 Seccomp 快速拒绝判断之前检查 TIF_KSU_MANAGED；未标记进程仍遵循原有 Seccomp 限制。
+# 7. KSU 管理进程标记：使用 signal_struct 进程组标记限定 sucompat 快速路径；fork 子进程获得零初始化标记，不会仅凭可继承的 TIF_KSU_MANAGED 获得放行。
 # 8. 其他修正：减少重复的状态提示日志。
 # 9. chroot 保护：在 execveat、faccessat、newfstatat 的 SU 路径处理前检查当前进程是否处于 chroot。
 # 10. ksud 访问权限：仅将 CAP_DAC_READ_SEARCH 加入 root profile 的 effective 集合，不扩大 permitted/inheritable 集合。
