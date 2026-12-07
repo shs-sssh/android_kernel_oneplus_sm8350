@@ -7093,7 +7093,7 @@ diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
 +#endif
  /**
   * struct seccomp - the state of a seccomp'ed process
- *
+  *
 diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 --- a/arch/arm64/include/asm/seccomp.h
 +++ b/arch/arm64/include/asm/seccomp.h
