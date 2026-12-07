@@ -7131,7 +7131,7 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
-@@ -371,7 +387,10 @@
+@@ -371,7 +387,12 @@
  	if (WARN_ON(f == NULL))
  		return SECCOMP_RET_KILL_PROCESS;
  
@@ -7493,7 +7493,7 @@ diff --git a/include/linux/sched.h b/include/linux/sched.h
  	struct seccomp			seccomp;
  
 +#ifdef CONFIG_KSU
-+	/* Per-task authorization for the KSU reboot-magic FD handshake. */
++	/* Per-task gate for the shared KSU reboot action-cache entry. */
 +	bool				ksu_seccomp_reboot_allowed;
 +#endif
 +
@@ -7511,3 +7511,5 @@ diff --git a/kernel/fork.c b/kernel/fork.c
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
  	cpufreq_task_times_init(p);
+ 
+ 	/*
