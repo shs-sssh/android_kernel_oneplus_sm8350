@@ -10,7 +10,7 @@
 # 3. 优先级 UID 过滤：在 packages.list 发生变更时重新解析优先级 UID 规则，使管理器配置与内核过滤表保持同步。
 # 4. SELinux 权限快照：在 KSU 修改策略规则前，按源类型、目标类型和对象类别保存原始 allow 权限位图，供 SUSFS 进行权限判断及 AVC 日志伪装规避。
 # 5. KSU FD supercall：记录 FD 安装、释放及请求处理状态，并校验非 root 请求仅由管理器 UID 发起。
-# 6. Seccomp：按上游 KernelSU 顺序设置 action-cache 并设置 SukiSU 原有 TIF_KSU_MANAGED 标记；不增加 task_struct 授权字段。
+# 6. Seccomp：按上游 KernelSU 顺序将 reboot syscall 加入共享 filter 的 action-cache，并设置 SukiSU 原有 TIF_KSU_MANAGED 标记；缓存属于 filter，不是 task 独占。
 # 7. KSU 管理进程标记：在 sucompat 的 Seccomp 快速拒绝判断之前检查 TIF_KSU_MANAGED；未标记进程仍遵循原有 Seccomp 限制。
 # 8. chroot 路径保护：在 execveat、faccessat、stat/newfstatat 的 SU 路径重定向前检测 chroot 环境，并在其中阻止路径重写。
 # 9. ksud 文件读取权限：在 root profile 的 effective capability 集合中启用 CAP_DAC_READ_SEARCH，同时保持 permitted 和 inheritable 集合不变。
@@ -414,12 +414,15 @@ diff --git a/kernel/kernel_includes.h b/kernel/kernel_includes.h
 diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 --- a/kernel/hook/setuid_hook.c
 +++ b/kernel/hook/setuid_hook.c
-@@ -1,3 +1,14 @@
+@@ -1,3 +1,17 @@
++#ifdef CONFIG_COMPAT
++#define KSU_COMPAT_NR_REBOOT 88
++#endif
 +static inline void ksu_seccomp_allow_reboot_cache(struct seccomp_filter *filter)
 +{
 +#ifdef CONFIG_COMPAT
 +	if (is_compat_task()) {
-+		ksu_seccomp_allow_cache(filter, SECCOMP_KSU_COMPAT_NR_REBOOT, true);
++		ksu_seccomp_allow_cache(filter, KSU_COMPAT_NR_REBOOT, true);
 +		return;
 +	}
 +#endif
@@ -429,7 +432,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  static __always_inline void ksu_handle_setresuid_cred(struct cred *new, const struct cred *old)
  {
  	if (!new || !old)
-@@ -10,28 +21,34 @@
+@@ -10,28 +24,34 @@
  	if (unlikely(!!old_uid))
  		return;
  
@@ -479,7 +482,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  	return;
  }
  
-@@ -57,6 +74,7 @@
+@@ -57,6 +77,7 @@
  
  static int handle_zygote_setresuid(uid_t ruid)
  {
@@ -487,12 +490,12 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  	// Check if spawned process is isolated service first, and force to do umount if so
  	if (is_isolated_process(ruid)) {
  		susfs_set_current_proc_no_su();
-@@ -67,11 +85,14 @@
+@@ -67,11 +88,14 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
 -	// - Disable seccomp restriction for KSU manager since running with "su" will disable seccomp anyway
-+	// Keep Seccomp active and use the upstream reboot cache for this task.
++	// Keep Seccomp active and add reboot to the shared filter action-cache.
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
 +		spin_lock_irq(&current->sighand->siglock);
@@ -504,12 +507,12 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
-@@ -83,9 +104,15 @@
+@@ -83,9 +107,15 @@
  		goto do_umount;
  	}
  
 -	// Disable seccomp restriction for root allowed apps since running with "su" will disable seccomp anyway
-+	// Keep Seccomp active and cache reboot only for this task.
++	// Keep Seccomp active and add reboot to the shared filter action-cache.
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
 +		if (current->seccomp.mode == SECCOMP_MODE_FILTER &&
@@ -522,7 +525,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
-@@ -104,6 +131,7 @@
+@@ -104,6 +134,7 @@
  
  static int handle_zygote_next_setresuid(uid_t ruid)
  {
@@ -530,12 +533,12 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  	// Check if spawned process is isolated service first, and force to do umount if so
  	if (is_isolated_process(ruid)) {
  		susfs_set_current_proc_no_su();
-@@ -115,11 +143,14 @@
+@@ -115,11 +146,14 @@
  	// - Since ksu manager app uid is excluded in allow_list_arr, so ksu_uid_should_umount(manager_uid)
  	//   will always return true, that's why we need to explicitly check if new_uid belongs to
  	//   ksu manager.
 -	// - Disable seccomp restriction for KSU manager since running with "su" will disable seccomp anyway
-+	// Keep Seccomp active and use the upstream reboot cache for this task.
++	// Keep Seccomp active and add reboot to the shared filter action-cache.
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
 +		spin_lock_irq(&current->sighand->siglock);
@@ -547,12 +550,12 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
-@@ -132,9 +163,15 @@
+@@ -132,9 +166,15 @@
  		goto do_susfs_work;
  	}
  
 -	// Disable seccomp restriction for root allowed apps since running with "su" will disable seccomp anyway
-+	// Keep Seccomp active and cache reboot only for this task.
++	// Keep Seccomp active and add reboot to the shared filter action-cache.
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
 +		if (current->seccomp.mode == SECCOMP_MODE_FILTER &&
