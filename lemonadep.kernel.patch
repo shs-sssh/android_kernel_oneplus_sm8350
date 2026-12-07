@@ -5772,8 +5772,8 @@ index 790c2f514a5558b3ba2773e2792637d6fc47df32..5e1ed7a1f1c7a6f7150b61ac187bd873
 +	if (ret)
 +		goto orig_flow;
 +	return ret;
-+#endif
 +orig_flow:
++#endif
  	/* We only trust the superuser with rebooting the system. */
  	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
  		return -EPERM;
