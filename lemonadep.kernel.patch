@@ -7092,18 +7092,18 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -25,4 +25,5 @@
+@@ -24,4 +24,5 @@
  #include <linux/prctl.h>
  #include <linux/sched.h>
 +#include <linux/sched/signal.h>
  #include <linux/sched/task_stack.h>
  #include <linux/seccomp.h>
-@@ -36,3 +37,4 @@
+@@ -35,3 +36,4 @@
  #ifdef CONFIG_HAVE_ARCH_SECCOMP_FILTER
  #include <asm/syscall.h>
  #endif
 +#include <asm/unistd.h>
-@@ -348,4 +350,30 @@
+@@ -347,4 +349,30 @@
  	WARN_ON_ONCE(true);
  	return false;
  }
@@ -7490,7 +7490,7 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
 diff --git a/include/linux/sched/signal.h b/include/linux/sched/signal.h
 --- a/include/linux/sched/signal.h
 +++ b/include/linux/sched/signal.h
-@@ -85,4 +85,7 @@ struct signal_struct {
+@@ -84,4 +84,7 @@ struct signal_struct {
  	refcount_t		sigcnt;
  	atomic_t		live;
  	int			nr_threads;
@@ -7501,12 +7501,12 @@ diff --git a/include/linux/sched/signal.h b/include/linux/sched/signal.h
 diff --git a/kernel/fork.c b/kernel/fork.c
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
-@@ -1582,5 +1582,8 @@ static int copy_signal(unsigned long clone_flags, struct task_struct *tsk)
+@@ -1583,5 +1583,8 @@ static int copy_signal(unsigned long clone_flags, struct task_struct *tsk)
  	tsk->signal = sig;
  	if (!sig)
  		return -ENOMEM;
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(sig->ksu_seccomp_reboot_allowed, false);
 +#endif
- 	
+ 
  	sig->nr_threads = 1;
