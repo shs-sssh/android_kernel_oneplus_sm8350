@@ -7099,7 +7099,7 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#include <asm/unistd.h>
  
  /* Not exposed in headers: strictly internal use only. */
-@@ -350,5 +351,30 @@
+@@ -350,6 +351,31 @@
  #endif /* SECCOMP_ARCH_NATIVE */
  
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
@@ -7444,7 +7444,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  	LSM_HOOK_INIT(inode_getxattr, selinux_inode_getxattr),
  	LSM_HOOK_INIT(inode_listxattr, selinux_inode_listxattr),
  	LSM_HOOK_INIT(inode_removexattr, selinux_inode_removexattr),
-@@ -7156,7 +7424,11 @@
+@@ -7156,8 +7424,12 @@
  	LSM_HOOK_INIT(d_instantiate, selinux_d_instantiate),
  
  	LSM_HOOK_INIT(getprocattr, selinux_getprocattr),
@@ -7456,7 +7456,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  
  	LSM_HOOK_INIT(ismaclabel, selinux_ismaclabel),
  	LSM_HOOK_INIT(secctx_to_secid, selinux_secctx_to_secid),
-
+ 	LSM_HOOK_INIT(release_secctx, selinux_release_secctx),
 diff --git a/drivers/input/input.c b/drivers/input/input.c
 index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e8dd44d7f 100644
 --- a/drivers/input/input.c
@@ -7485,7 +7485,6 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
  
  	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
  		add_input_randomness(type, code, value);
-
 diff --git a/include/linux/sched.h b/include/linux/sched.h
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
@@ -7497,7 +7496,7 @@ diff --git a/include/linux/sched.h b/include/linux/sched.h
 +	bool				ksu_seccomp_reboot_allowed;
 +#endif
 +
-+	/* Thread group tracking: */
+ 	/* Thread group tracking: */
 diff --git a/kernel/fork.c b/kernel/fork.c
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
@@ -7509,5 +7508,4 @@ diff --git a/kernel/fork.c b/kernel/fork.c
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
-+
-+	cpufreq_task_times_init(p);
+ 	cpufreq_task_times_init(p);
