@@ -6079,7 +6079,7 @@ diff --git a/scripts/kallsyms.c b/scripts/kallsyms.c
 +		"ksu_rc_pos",
 +		"ksu_register_feature_handler",
 +		"ksu_resolve_symbol_for_functable_hook",
-+		"ksu_seccomp_reboot_handshake_allowed",
++		"ksu_seccomp_allow_cache",
 +		"ksu_seccomp_clear_cache",
 +		"ksu_selinux_hide_drop_backup_if_unused",
 +		"ksu_selinux_hide_enabled",
@@ -7079,6 +7079,21 @@ index 0db725a5462629661b45d7dc5dda001b4e33013e..55cada11eb8a4b0de35bc85322e6c57c
  	}
  	mutex_unlock(&ipa_pm_ctx->client_mutex);
  
+diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
+--- a/include/linux/seccomp.h
++++ b/include/linux/seccomp.h
+@@ -16,6 +16,11 @@
+ #include <asm/seccomp.h>
+ 
+ struct seccomp_filter;
++
++#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
++extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr,
++				    bool compat);
++#endif
+ /**
+  * struct seccomp - the state of a seccomp'ed process
+ *
 diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 --- a/arch/arm64/include/asm/seccomp.h
 +++ b/arch/arm64/include/asm/seccomp.h
@@ -7093,36 +7108,42 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -29,4 +29,5 @@
- #include <linux/syscalls.h>
- #include <linux/sysctl.h>
-+#include <asm/unistd.h>
+@@ -348,6 +348,22 @@
+ 	return false;
+ }
+ #endif /* SECCOMP_ARCH_NATIVE */
++#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
++void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr,
++			     bool compat)
++{
++	if (!filter || nr < 0)
++		return;
++#ifdef SECCOMP_ARCH_NATIVE
++	if (!compat && nr < SECCOMP_ARCH_NATIVE_NR)
++		set_bit(nr, filter->cache.allow_native);
++#ifdef SECCOMP_ARCH_COMPAT
++	else if (compat && nr < SECCOMP_ARCH_COMPAT_NR)
++		set_bit(nr, filter->cache.allow_compat);
++#endif
++#endif
++}
++#endif
  
- /* Not exposed in headers: strictly internal use only. */
-@@ -371,6 +372,23 @@
+ /**
+  * seccomp_run_filters - evaluates all seccomp filters against @sd
+@@ -371,7 +387,10 @@
  	if (WARN_ON(f == NULL))
  		return SECCOMP_RET_KILL_PROCESS;
  
-+#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
++#ifdef CONFIG_KSU
 +	if (READ_ONCE(current->ksu_seccomp_reboot_allowed) &&
-+	    (u32)sd->args[0] == 0xDEADBEEF &&
-+	    ((u32)sd->args[1] == 0xCAFEBABE
-+#ifdef CONFIG_KSU_SUSFS
-+	     || (u32)sd->args[1] == 0xFAFAFAFA
-+#endif
-+	    ) &&
-+	    ((sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
-+#ifdef SECCOMP_ARCH_COMPAT
-+	     || (sd->arch == SECCOMP_ARCH_COMPAT &&
-+		 sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
-+#endif
-+	    ))
-+		return SECCOMP_RET_ALLOW;
-+#endif
-+
++	    seccomp_cache_check_allow(f, sd))
++#else
  	if (seccomp_cache_check_allow(f, sd))
++#endif
  		return SECCOMP_RET_ALLOW;
  
+ 	/*
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
@@ -7482,7 +7503,11 @@ diff --git a/include/linux/sched.h b/include/linux/sched.h
 diff --git a/kernel/fork.c b/kernel/fork.c
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
-@@ -1992,0 +1993,3 @@
+@@ -1990,6 +1990,9 @@
+ 	if (!p)
+ 		goto fork_out;
+ 
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
+ 	cpufreq_task_times_init(p);
