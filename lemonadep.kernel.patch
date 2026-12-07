@@ -7128,6 +7128,7 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#endif
 +}
 +#endif
+
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
