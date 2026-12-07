@@ -7099,44 +7099,24 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#include <asm/unistd.h>
  
  /* Not exposed in headers: strictly internal use only. */
-@@ -350,6 +351,31 @@
- #endif /* SECCOMP_ARCH_NATIVE */
- 
-+#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
-+static bool ksu_seccomp_reboot_handshake_allowed(const struct seccomp_data *sd)
-+{
-+	if (!READ_ONCE(current->ksu_seccomp_reboot_allowed))
-+		return false;
-+
-+	if ((u32)sd->args[0] != 0xDEADBEEF)
-+		return false;
-+
-+	if ((u32)sd->args[1] != 0xCAFEBABE
-+#ifdef CONFIG_KSU_SUSFS
-+	    && (u32)sd->args[1] != 0xFAFAFAFA
-+#endif
-+	)
-+		return false;
-+
-+	if (sd->arch == SECCOMP_ARCH_NATIVE)
-+		return sd->nr == __NR_reboot;
-+#ifdef SECCOMP_ARCH_COMPAT
-+	if (sd->arch == SECCOMP_ARCH_COMPAT)
-+		return sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT;
-+#endif
-+	return false;
-+}
-+#endif
- 
- /**
-  * seccomp_run_filters - evaluates all seccomp filters against @sd
-  * @sd: optional seccomp data to be passed to filters
-@@ -371,6 +397,11 @@
+@@ -371,6 +372,23 @@
  	if (WARN_ON(f == NULL))
  		return SECCOMP_RET_KILL_PROCESS;
  
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER) && defined(SECCOMP_ARCH_NATIVE)
-+	if (ksu_seccomp_reboot_handshake_allowed(sd))
++	if (READ_ONCE(current->ksu_seccomp_reboot_allowed) &&
++	    (u32)sd->args[0] == 0xDEADBEEF &&
++	    ((u32)sd->args[1] == 0xCAFEBABE
++#ifdef CONFIG_KSU_SUSFS
++	     || (u32)sd->args[1] == 0xFAFAFAFA
++#endif
++	    ) &&
++	    ((sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
++#ifdef SECCOMP_ARCH_COMPAT
++	     || (sd->arch == SECCOMP_ARCH_COMPAT &&
++		 sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
++#endif
++	    ))
 +		return SECCOMP_RET_ALLOW;
 +#endif
 +
@@ -7487,7 +7467,8 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
 diff --git a/include/linux/sched.h b/include/linux/sched.h
 --- a/include/linux/sched.h
 +++ b/include/linux/sched.h
-@@ -1130,3 +1130,8 @@
+@@ -1129,6 +1129,11 @@
+ #endif
  	struct seccomp			seccomp;
  
 +#ifdef CONFIG_KSU
@@ -7496,10 +7477,13 @@ diff --git a/include/linux/sched.h b/include/linux/sched.h
 +#endif
 +
  	/* Thread group tracking: */
+ 	u64				parent_exec_id;
+ 	u64				self_exec_id;
 diff --git a/kernel/fork.c b/kernel/fork.c
 --- a/kernel/fork.c
 +++ b/kernel/fork.c
-@@ -1989,5 +1989,8 @@
+@@ -1988,8 +1988,11 @@
+ 	retval = -ENOMEM;
  	p = dup_task_struct(current, node);
  	if (!p)
  		goto fork_out;
@@ -7507,4 +7491,6 @@ diff --git a/kernel/fork.c b/kernel/fork.c
 +#ifdef CONFIG_KSU
 +	WRITE_ONCE(p->ksu_seccomp_reboot_allowed, false);
 +#endif
- 	cpufreq_task_times_init(p);
++	cpufreq_task_times_init(p);
+ 
+ 	/*
