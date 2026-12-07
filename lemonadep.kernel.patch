@@ -7138,9 +7138,9 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
 +		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
 +#endif
-++	return true;
-++}
-++#endif
++	return true;
++}
++#endif
 +
  
  /**
