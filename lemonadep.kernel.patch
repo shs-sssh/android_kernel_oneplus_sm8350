@@ -1,4 +1,4 @@
-# 更新时间：2026-12-07 12:30（新加坡时间）
+# 更新时间：2026-12-07 13:09（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ Linux 5.4 内核补丁
 # 基线：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0。
 # SUSFS 移植来源：simonpunk/susfs4ksu 仓库的 gki-android12-5.10 分支（Android 12 / Linux 5.10）。
@@ -17,7 +17,7 @@
 # 10. 系统信息伪装：支持 uname、/proc/cmdline 等系统信息的伪装处理。
 # 11. 执行路径处理：在 execve/execveat 流程中调用 KSU sucompat 前置与后置处理及 preinit 文件处理；处理失败时回退原执行路径并清理临时 FD。
 # 12. KSU 辅助调用：在 faccessat/stat、init.rc 读取、reboot 和 input event 等内核路径中调用对应的 KSU 处理逻辑。
-# 13. Seccomp 精确放行：仅当当前进程组标记、reboot 系统调用、ABI 和 Magic 参数均匹配时放行 KSU FD 握手；普通 reboot 继续执行原 BPF，fork 子进程不继承该例外。
+# 13. Seccomp：扩展 KSU 专用 allow-cache 接口，分别处理 ARM64 原生和 ARM32 compat 系统调用；不关闭 Seccomp，也不强制改变过滤模式。
 # 14. QRTR 待机唤醒策略：按 Sensor、Modem、ADSP 服务类别筛选消息，避免无需唤醒 AP 的服务及控制流量触发唤醒。
 # 15. GLINK 待机唤醒策略：按通道识别 IPCRTR、PMIC_LOGS 等消息，过滤完成通知和非关键日志数据造成的无效唤醒。
 # 16. zRAM 压缩：使用 LZ4 作为默认压缩算法，并启用对应的 CRYPTO_LZ4 支持。
@@ -6079,7 +6079,7 @@ diff --git a/scripts/kallsyms.c b/scripts/kallsyms.c
 +		"ksu_rc_pos",
 +		"ksu_register_feature_handler",
 +		"ksu_resolve_symbol_for_functable_hook",
-+		"ksu_seccomp_reboot_handshake_allowed",
++		"ksu_seccomp_allow_cache",
 +		"ksu_seccomp_clear_cache",
 +		"ksu_selinux_hide_drop_backup_if_unused",
 +		"ksu_selinux_hide_enabled",
@@ -7079,6 +7079,22 @@ index 0db725a5462629661b45d7dc5dda001b4e33013e..55cada11eb8a4b0de35bc85322e6c57c
  	}
  	mutex_unlock(&ipa_pm_ctx->client_mutex);
  
+diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
+--- a/include/linux/seccomp.h
++++ b/include/linux/seccomp.h
+@@ -16,6 +16,11 @@
+ #include <asm/seccomp.h>
+ 
+ struct seccomp_filter;
++
++#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
++extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr,
++				    bool compat);
++#endif
+ /**
+  * struct seccomp - the state of a seccomp'ed process
+  *
+
 diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 --- a/arch/arm64/include/asm/seccomp.h
 +++ b/arch/arm64/include/asm/seccomp.h
@@ -7090,63 +7106,33 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
  #endif /* CONFIG_COMPAT */
  
  #include <asm-generic/seccomp.h>
-diff --git a/kernel/fork.c b/kernel/fork.c
---- a/kernel/fork.c
-+++ b/kernel/fork.c
-@@ -1587,1 +1587,4 @@ static int copy_signal(unsigned long clone_flags, struct task_struct *tsk)
-+#ifdef CONFIG_KSU
-+	WRITE_ONCE(sig->ksu_seccomp_reboot_allowed, false);
-+#endif
- 	sig->nr_threads = 1;
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -24,4 +24,5 @@
- #include <linux/prctl.h>
- #include <linux/sched.h>
-+#include <linux/sched/signal.h>
- #include <linux/sched/task_stack.h>
- #include <linux/seccomp.h>
-@@ -29,5 +30,6 @@
- #include <linux/syscalls.h>
- #include <linux/sysctl.h>
-+#include <asm/unistd.h>
- 
- /* Not exposed in headers: strictly internal use only. */
- #define SECCOMP_MODE_DEAD	(SECCOMP_MODE_FILTER + 1)
-@@ -350,0 +353,26 @@
-+
-+#if defined(CONFIG_KSU) && defined(SECCOMP_ARCH_NATIVE)
-+static bool ksu_seccomp_reboot_handshake_allowed(const struct seccomp_data *sd)
+@@ -348,6 +348,22 @@
+ 	return false;
+ }
+ #endif /* SECCOMP_ARCH_NATIVE */
++#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
++void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr,
++			     bool compat)
 +{
-+	if (!READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
-+		return false;
-+
-+	if ((u32)sd->args[0] != 0xDEADBEEF)
-+		return false;
-+
-+	if ((u32)sd->args[1] != 0xCAFEBABE
-+#ifdef CONFIG_KSU_SUSFS
-+	    && (u32)sd->args[1] != 0xFAFAFAFA
-+#endif
-+	)
-+		return false;
-+
-+	if (sd->arch == SECCOMP_ARCH_NATIVE)
-+		return sd->nr == __NR_reboot;
++	if (!filter || nr < 0)
++		return;
++#ifdef SECCOMP_ARCH_NATIVE
++	if (!compat && nr < SECCOMP_ARCH_NATIVE_NR)
++		set_bit(nr, filter->cache.allow_native);
 +#ifdef SECCOMP_ARCH_COMPAT
-+	if (sd->arch == SECCOMP_ARCH_COMPAT)
-+		return sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT;
++	else if (compat && nr < SECCOMP_ARCH_COMPAT_NR)
++		set_bit(nr, filter->cache.allow_compat);
 +#endif
-+	return false;
++#endif
 +}
 +#endif
-@@ -372,0 +401,5 @@
-+#if defined(CONFIG_KSU) && defined(SECCOMP_ARCH_NATIVE)
-+	if (ksu_seccomp_reboot_handshake_allowed(sd))
-+		return SECCOMP_RET_ALLOW;
-+#endif
-+
+ 
+ /**
+  * seccomp_run_filters - evaluates all seccomp filters against @sd
+
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
@@ -7489,11 +7475,3 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
  
  	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
  		add_input_randomness(type, code, value);
-diff --git a/include/linux/sched/signal.h b/include/linux/sched/signal.h
---- a/include/linux/sched/signal.h
-+++ b/include/linux/sched/signal.h
-@@ -86,0 +87,4 @@
-+#ifdef CONFIG_KSU
-+	/* Seccomp exception is scoped to this process/thread group. */
-+	bool			ksu_seccomp_reboot_allowed;
-+#endif
