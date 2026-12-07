@@ -7089,6 +7089,22 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
  #endif /* CONFIG_COMPAT */
  
  #include <asm-generic/seccomp.h>
+diff --git a/kernel/fork.c b/kernel/fork.c
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -1579,9 +1579,12 @@ static int copy_signal(unsigned long clone_flags, struct task_struct *tsk)
+ 	if (clone_flags & CLONE_THREAD)
+ 		return 0;
+ 
+ 	sig = kmem_cache_zalloc(signal_cachep, GFP_KERNEL);
+ 	tsk->signal = sig;
+ 	if (!sig)
+ 		return -ENOMEM;
++#ifdef CONFIG_KSU
++	WRITE_ONCE(sig->ksu_seccomp_reboot_allowed, false);
++#endif
+ 
+ 	sig->nr_threads = 1;
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
