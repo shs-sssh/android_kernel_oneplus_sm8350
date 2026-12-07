@@ -7108,7 +7108,7 @@ diff --git a/arch/arm64/include/asm/seccomp.h b/arch/arm64/include/asm/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -348,6 +348,22 @@
+@@ -348,6 +348,36 @@
  	return false;
  }
  #endif /* SECCOMP_ARCH_NATIVE */
@@ -7128,28 +7128,27 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#endif
 +}
 +#endif
-
+++#ifdef CONFIG_KSU
+++static inline bool ksu_seccomp_cache_allowed(const struct seccomp_data *sd)
+++{
+++	if (sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
+++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
+++#ifdef CONFIG_COMPAT
+++	if (sd->arch == SECCOMP_ARCH_COMPAT &&
+++	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
+++		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
+++#endif
+++	return true;
+++}
+++#endif
++
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
-@@ -371,6 +387,25 @@
+@@ -371,6 +401,11 @@
  	if (WARN_ON(f == NULL))
  		return SECCOMP_RET_KILL_PROCESS;
  
-+#ifdef CONFIG_KSU
-+static inline bool ksu_seccomp_cache_allowed(const struct seccomp_data *sd)
-+{
-+	if (sd->arch == SECCOMP_ARCH_NATIVE && sd->nr == __NR_reboot)
-+		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
-+#ifdef CONFIG_COMPAT
-+	if (sd->arch == SECCOMP_ARCH_COMPAT &&
-+	    sd->nr == SECCOMP_KSU_COMPAT_NR_REBOOT)
-+		return READ_ONCE(current->ksu_seccomp_reboot_allowed);
-+#endif
-+	return true;
-+}
-+#endif
-+
 +	if (seccomp_cache_check_allow(f, sd)
 +#ifdef CONFIG_KSU
 +	    && ksu_seccomp_cache_allowed(sd)
