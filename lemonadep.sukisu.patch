@@ -217,7 +217,8 @@ diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
 -		return false;
 -
  	// pass through tagged task from setuid hook
- 	if (READ_ONCE(current->signal->ksu_seccomp_managed))
+-	if (READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
++	if (READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
  		goto check_ptr;
  
 +	// 未标记为 KSU 管理的进程继续遵守原有 Seccomp 限制。
@@ -414,9 +415,9 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +++ b/kernel/hook/setuid_hook.c
 @@ -1,3 +1,9 @@
 +/* The process-group marker is zeroed for forked processes by copy_signal(). */
-+static inline void ksu_mark_seccomp_managed(void)
++static inline void ksu_mark_seccomp_reboot_allowed(void)
 +{
-+	WRITE_ONCE(current->signal->ksu_seccomp_managed, true);
++	WRITE_ONCE(current->signal->ksu_seccomp_reboot_allowed, true);
 +}
 +
  static __always_inline void ksu_handle_setresuid_cred(struct cred *new, const struct cred *old)
@@ -431,19 +432,17 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 -	if (unlikely(is_uid_manager(new_uid)))
 -		goto install_ksu_fd;
 +	if (unlikely(is_uid_manager(new_uid))) {
-+		ksu_mark_seccomp_managed();
++		ksu_mark_seccomp_reboot_allowed();
 +		pr_info("install fd for manager: %d\n", new_uid);
 +		ksu_install_fd();
-+		set_thread_flag(TIF_KSU_MANAGED);
-+		return;
+++		return;
 +	}
  
 -	if (ksu_is_allow_uid_for_current(new_uid))
 -		goto kill_seccomp;
 +	if (ksu_is_allow_uid_for_current(new_uid)) {
-+		ksu_mark_seccomp_managed();
-+		set_thread_flag(TIF_KSU_MANAGED);
-+		return;
++		ksu_mark_seccomp_reboot_allowed();
+++		return;
 +	}
  
  	// Handle kernel umount
@@ -469,7 +468,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// - 保留管理器的 Seccomp 过滤器，只放行 KSU FD 握手调用。
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
-+		ksu_mark_seccomp_managed();
++		ksu_mark_seccomp_reboot_allowed();
  		pr_info("install fd for manager: %d\n", ruid);
  		ksu_install_fd();
  		return 0;
@@ -483,7 +482,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// Root 授权应用也保留 Seccomp，只放行 KSU FD 握手调用。
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
-+		ksu_mark_seccomp_managed();
++		ksu_mark_seccomp_reboot_allowed();
  		return 0;
  	}
  
@@ -495,7 +494,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// - 保留管理器的 Seccomp 过滤器，只放行 KSU FD 握手调用。
  	if (likely(ksu_is_manager_appid_valid()) && unlikely(is_uid_manager(ruid))) {
 -		disable_seccomp();
-+		ksu_mark_seccomp_managed();
++		ksu_mark_seccomp_reboot_allowed();
  		pr_info("install fd for manager: %d\n", ruid);
  		ksu_install_fd();
  		return 0;
@@ -509,7 +508,7 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +	// Root 授权应用也保留 Seccomp，只放行 KSU FD 握手调用。
  	if (ksu_is_allow_uid_for_current(ruid)) {
 -		disable_seccomp();
-+		ksu_mark_seccomp_managed();
++		ksu_mark_seccomp_reboot_allowed();
  		return 0;
  	}
  
