@@ -7110,7 +7110,7 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +#if defined(CONFIG_KSU) && defined(SECCOMP_ARCH_NATIVE)
 +static bool ksu_seccomp_reboot_handshake_allowed(const struct seccomp_data *sd)
 +{
-+	if (!READ_ONCE(current->signal->ksu_seccomp_managed))
++	if (!READ_ONCE(current->signal->ksu_seccomp_reboot_allowed))
 +		return false;
 +
 +	if ((u32)sd->args[0] != 0xDEADBEEF)
@@ -7486,5 +7486,5 @@ diff --git a/include/linux/sched/signal.h b/include/linux/sched/signal.h
 @@ -86,0 +87,4 @@
 +#ifdef CONFIG_KSU
 +	/* Seccomp exception is scoped to this process/thread group. */
-+	bool			ksu_seccomp_managed;
++	bool			ksu_seccomp_reboot_allowed;
 +#endif
