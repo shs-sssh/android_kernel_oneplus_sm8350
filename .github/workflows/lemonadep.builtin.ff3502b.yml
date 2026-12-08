@@ -52,8 +52,9 @@ jobs:
           git init "$KSU"
           git -C "$KSU" fetch --depth=1 https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git ff3502b14d701d4151d8d77caa8360ceca1a1967
           git -C "$KSU" checkout --detach FETCH_HEAD
+          test "$(git -C "$KSU" rev-parse HEAD)" = "ff3502b14d701d4151d8d77caa8360ceca1a1967"
           cd "$KSU"
-          patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.sukisu.patch"
+          patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.sukisu.ff3502b.patch"
           cd "${GITHUB_WORKSPACE}/kernel_source"
           ln -s ../KernelSU/kernel drivers/kernelsu
           sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig

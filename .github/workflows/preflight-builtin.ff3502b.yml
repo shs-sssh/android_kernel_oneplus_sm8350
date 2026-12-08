@@ -7,7 +7,7 @@ on:
       - lineage-24.0
     paths:
       - 'lemonadep.kernel.patch'
-      - 'lemonadep.sukisu.patch'
+      - 'lemonadep.sukisu.ff3502b.patch'
       - '.github/workflows/lemonadep.builtin.ff3502b.yml'
       - '.github/workflows/preflight-builtin.ff3502b.yml'
 
@@ -68,7 +68,7 @@ jobs:
           set -euo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
-          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.patch"
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.ff3502b.patch"
           cd "$KSU"
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH"
@@ -89,7 +89,7 @@ jobs:
           required = [
               'patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.kernel.patch"',
               'git -C "$KSU" fetch --depth=1 https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git ff3502b14d701d4151d8d77caa8360ceca1a1967',
-              'patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.sukisu.patch"',
+              'patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.sukisu.ff3502b.patch"',
               "git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3",
               "git -C AnyKernel3 checkout --detach 60340c301ced9c923e02f05f1dd435c2f84d63c4",
               'cp "${GITHUB_WORKSPACE}/out/arch/arm64/boot/Image" AnyKernel3/Image',
