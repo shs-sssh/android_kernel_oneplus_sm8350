@@ -6590,28 +6590,37 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
  struct avc_entry {
  	u32			ssid;
  	u32			tsid;
-@@ -719,6 +725,16 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
+@@ -719,7 +725,27 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
  
  	rc = security_sid_to_context(sad->state, sad->tsid, &scontext,
  				     &scontext_len);
 +#ifdef CONFIG_KSU_SUSFS
-+	if (static_branch_likely(&susfs_is_avc_log_spoofing_enabled) && sad->tsid == susfs_ksu_sid) {
-+		if (rc)
-+			audit_log_format(ab, " tsid=%d", susfs_priv_app_sid);
-+		else {
-+			audit_log_format(ab, " tcontext=%s", "u:r:priv_app:s0:c512,c768");
-+			kfree(scontext);
++	if (static_branch_likely(&susfs_is_avc_log_spoofing_enabled)) {
++		if (unlikely(sad->tsid == susfs_ksu_sid)) {
++			if (rc)
++				audit_log_format(ab, " tsid=%d", susfs_priv_app_sid);
++			else {
++				audit_log_format(ab, " tcontext=%s", "u:r:priv_app:s0:c512,c768");
++				kfree(scontext);
++			}
++			goto bypass_orig_flow;
 +		}
-+	} else
++	}
 +#endif
  	if (rc)
  		audit_log_format(ab, " tsid=%d", sad->tsid);
  	else {
-diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
++		audit_log_format(ab, " tcontext=%s", scontext);
++		kfree(scontext);
++	}
++#ifdef CONFIG_KSU_SUSFS
++bypass_orig_flow:
++#endif
++	audit_log_format(ab, " tclass=%s", secclass_map[sad->tclass-1].name);diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
-@@ -41,6 +41,19 @@
+@@ -41,6 +67,16 @@
  #include "objsec.h"
  #include "conditional.h"
  
@@ -6623,15 +6632,13 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +extern void initialize_fake_status(void);
 +extern int susfs_security_context_to_sid(struct selinux_state *, const char *, u32, u32 *, gfp_t);
 +extern int susfs_security_context_str_to_sid(struct selinux_state *, const char *, u32 *, gfp_t);
-+static ssize_t handle_sel_write_context(struct file *file, char *buf, size_t size);
-+static ssize_t handle_sel_write_access(struct file *file, char *buf, size_t size);
-+static ssize_t susfs_sel_write_access(struct file *file, char *buf, size_t size);
+
 +#endif
 +
  enum sel_inos {
  	SEL_ROOT_INO = 2,
  	SEL_LOAD,	/* load policy */
-@@ -224,11 +243,27 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+@@ -224,9 +260,25 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
  	struct selinux_fs_info *fsi = file_inode(filp)->i_sb->s_fs_info;
  	struct page    *status = selinux_kernel_status_page(fsi->state);
  
@@ -6657,7 +6664,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +	}
 +#endif // #ifdef CONFIG_KSU_SUSFS
  	return 0;
-@@ -634,6 +663,43 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
+@@ -634,6 +686,46 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
  	return length;
  }
  
@@ -6681,8 +6688,11 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +	if (length)
 +		goto out;
 +	length = -ERANGE;
-+	if (len > SIMPLE_TRANSACTION_LIMIT)
++	if (len > SIMPLE_TRANSACTION_LIMIT) {
++		pr_err("SELinux: %s:  context size (%u) exceeds "
++			"payload max\n", __func__, len);
 +		goto out;
++	}
 +	memcpy(buf, canon, len);
 +	length = len;
 +out:
@@ -6692,7 +6702,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +
 +static ssize_t handle_sel_write_context(struct file *file, char *buf, size_t size)
 +{
-+	if (current_uid().val >= 10000 && smp_load_acquire(&ksu_selinux_hide_running))
++	if ((likely(current_uid().val >= 10000 && ksu_selinux_hide_running)))
 +		return susfs_sel_write_context(file, buf, size);
 +	return sel_write_context(file, buf, size);
 +}
@@ -6701,9 +6711,13 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  static ssize_t sel_read_checkreqprot(struct file *filp, char __user *buf,
  				     size_t count, loff_t *ppos)
  {
-@@ -776,12 +842,20 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
+@@ -776,12 +868,24 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
  static ssize_t sel_write_member(struct file *file, char *buf, size_t size);
  
++#ifdef CONFIG_KSU_SUSFS
++static ssize_t handle_sel_write_access(struct file *file, char *buf, size_t size);
++#endif // #ifdef CONFIG_KSU_SUSFS
++
  static ssize_t (*const write_op[])(struct file *, char *, size_t) = {
 +#ifdef CONFIG_KSU_SUSFS
 +	[SEL_ACCESS] = handle_sel_write_access,
@@ -6722,7 +6736,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  };
  
  static ssize_t selinux_transaction_write(struct file *file, const char __user *buf, size_t size, loff_t *pos)
-@@ -869,6 +943,54 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
+@@ -869,6 +973,56 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
  	return length;
  }
  
@@ -6741,12 +6755,14 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +			      SECCLASS_SECURITY, SECURITY__COMPUTE_AV, NULL);
 +	if (length)
 +		goto out;
++	length = -ENOMEM;
 +	scon = kzalloc(size + 1, GFP_KERNEL);
-+	tcon = kzalloc(size + 1, GFP_KERNEL);
-+	if (!scon || !tcon) {
-+		length = -ENOMEM;
++	if (!scon)
 +		goto out;
-+	}
++	length = -ENOMEM;
++	tcon = kzalloc(size + 1, GFP_KERNEL);
++	if (!tcon)
++		goto out;
 +	length = -EINVAL;
 +	if (sscanf(buf, "%s %s %hu", scon, tcon, &tclass) != 3)
 +		goto out;
@@ -6768,7 +6784,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +
 +static ssize_t handle_sel_write_access(struct file *file, char *buf, size_t size)
 +{
-+	if (current_uid().val >= 10000 && smp_load_acquire(&ksu_selinux_hide_running))
++	if ((likely(current_uid().val >= 10000 && ksu_selinux_hide_running)))
 +		return susfs_sel_write_access(file, buf, size);
 +	return sel_write_access(file, buf, size);
 +}
@@ -7111,7 +7127,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  
  /* SECMARK reference count */
  static atomic_t selinux_secmark_refcount = ATOMIC_INIT(0);
-@@ -3351,6 +3360,134 @@
+@@ -3351,6 +3360,132 @@
  	return;
  }
  
@@ -7224,8 +7240,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +static int handle_selinux_inode_setxattr(struct dentry *dentry, const char *name,
 +					 const void *value, size_t size, int flags)
 +{
-+	if (current_uid().val >= 10000 &&
-+	    smp_load_acquire(&ksu_selinux_hide_running))
++	if ((likely(current_uid().val >= 10000 && ksu_selinux_hide_running)))
 +		return susfs_selinux_inode_setxattr(dentry, name, value, size, flags);
 +	return selinux_inode_setxattr(dentry, name, value, size, flags);
 +}
@@ -7234,8 +7249,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +					       const char *name, const void *value,
 +					       size_t size, int flags)
 +{
-+	if (current_uid().val >= 10000 &&
-+	    smp_load_acquire(&ksu_selinux_hide_running)) {
++	if ((likely(current_uid().val >= 10000 && ksu_selinux_hide_running))) {
 +		susfs_selinux_inode_post_setxattr(dentry, name, value, size, flags);
 +		return;
 +	}
@@ -7246,7 +7260,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  static int selinux_inode_getxattr(struct dentry *dentry, const char *name)
  {
  	const struct cred *cred = current_cred();
-@@ -6610,6 +6747,132 @@
+@@ -6610,6 +6745,131 @@
  	return error;
  }
  
@@ -7369,8 +7383,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +
 +static int handle_selinux_setprocattr(const char *name, void *value, size_t size)
 +{
-+	if (!strcmp(name, "current") && current_uid().val >= 10000 &&
-+	    smp_load_acquire(&ksu_selinux_hide_running))
++	if ((likely(!strcmp(name, "current") && current_uid().val >= 10000 && ksu_selinux_hide_running)))
 +		return susfs_selinux_setprocattr(name, value, size);
 +	return selinux_setprocattr(name, value, size);
 +}
@@ -7379,7 +7392,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  static int selinux_ismaclabel(const char *name)
  {
  	return (strcmp(name, XATTR_SELINUX_SUFFIX) == 0);
-@@ -7083,8 +7346,13 @@
+@@ -7083,8 +7343,13 @@
  	LSM_HOOK_INIT(inode_permission, selinux_inode_permission),
  	LSM_HOOK_INIT(inode_setattr, selinux_inode_setattr),
  	LSM_HOOK_INIT(inode_getattr, selinux_inode_getattr),
@@ -7393,7 +7406,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  	LSM_HOOK_INIT(inode_getxattr, selinux_inode_getxattr),
  	LSM_HOOK_INIT(inode_listxattr, selinux_inode_listxattr),
  	LSM_HOOK_INIT(inode_removexattr, selinux_inode_removexattr),
-@@ -7156,8 +7424,12 @@
+@@ -7156,8 +7421,12 @@
  	LSM_HOOK_INIT(d_instantiate, selinux_d_instantiate),
  
  	LSM_HOOK_INIT(getprocattr, selinux_getprocattr),
