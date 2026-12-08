@@ -234,6 +234,19 @@ index 8e25fb7aa9387740421006f6809ea484c9d0c58f..3d29619a98fd30108447b36472b152ef
 +				channel = qcom_glink_channel_ref_get(glink, false,
 +							       param1);
 +				break;
++			case GLINK_CMD_OPEN: {
++				char channel_name[GLINK_NAME_SIZE] = { 0 };
++				size_t name_len = param2 & 0xffff;
++
++				/* OPEN creates its channel in rx_work; classify by its name. */
++				if (name_len && name_len <= sizeof(channel_name) &&
++				    avail >= sizeof(msg) + ALIGN(name_len, 8)) {
++					qcom_glink_rx_peak(glink, channel_name, sizeof(msg), name_len);
++					if (channel_name[name_len - 1] == '\0')
++						channel_is_ipcrtr = !strcmp(channel_name, "IPCRTR");
++				}
++				break;
++			}
 +			case GLINK_CMD_READ_NOTIF:
 +				channel_is_ipcrtr = true;
 +				break;
@@ -282,8 +295,8 @@ index 8e25fb7aa9387740421006f6809ea484c9d0c58f..3d29619a98fd30108447b36472b152ef
  
 -		if (ret)
 +		if (ret) {
-+			/* -EAGAIN is a normal incomplete FIFO fragment. */
-+			if (ret != -EAGAIN && current_requires_wake)
++			/* -EAGAIN and -ENXIO are incomplete FIFO fragments. */
++			if (ret != -EAGAIN && ret != -ENXIO && current_requires_wake)
 +				wake_for_other = true;
  			break;
 +		}
@@ -298,7 +311,8 @@ index 8e25fb7aa9387740421006f6809ea484c9d0c58f..3d29619a98fd30108447b36472b152ef
 +	 * bookkeeping, or IPCRTR payloads that QRTR will classify. Keep wakeup
 +	 * for complete non-IPCRTR messages and other protocol errors.
 +	 */
-+	if (should_wake && (wake_for_other || (ret && ret != -EAGAIN))) {
++	if (should_wake && (wake_for_other ||
++			    (ret && ret != -EAGAIN && ret != -ENXIO))) {
 +		pm_system_wakeup();
  	}
  
