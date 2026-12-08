@@ -6613,7 +6613,6 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
 +		}
 +	}
 +#endif
- 
  	if (rc)
  		audit_log_format(ab, " tsid=%d", sad->tsid);
  	else {
@@ -6623,6 +6622,7 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
 +#ifdef CONFIG_KSU_SUSFS
 +bypass_orig_flow:
 +#endif
+ 
  	audit_log_format(ab, " tclass=%s", secclass_map[sad->tclass-1].name);
 diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
@@ -7131,7 +7131,6 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
-
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
