@@ -7094,7 +7094,6 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
 @@ -2980,7 +3217,12 @@
  			goto out;
  		}
- 	}
  
 +#ifdef CONFIG_KSU_SUSFS
 +	if (susfs_is_current_ksu_domain())
