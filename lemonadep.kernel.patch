@@ -28,6 +28,8 @@
 # [KernelSU / kernel_umount]
 # - 5.4 原有 ksys_umount() 不提供 path_umount()；为适配 SukiSU kernel_umount，拆出
 #   path_umount(struct path *, int)，并保留原 ksys_umount() 入口。
+# [KSU / execve]
+# - 5.4 的 __do_execve_file() 在成功及失败出口均释放传入的 struct filename；为供 SukiSU post-exec preinit 回调恢复 INIT_PATH，执行前复制 filename，后置回调使用副本，避免访问已释放对象。
 # [SPOOF_CMDLINE_OR_BOOTCONFIG]
 # - 上游挂接 fs/proc/bootconfig.c；5.4 无该 proc 入口，改接 fs/proc/cmdline.c，沿用上游 static_branch_likely 判断和伪装缓冲区读取，并保留 cmdline 原有换行。
 
