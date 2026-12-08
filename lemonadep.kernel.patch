@@ -6823,7 +6823,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  /* Policy capability names */
  const char *selinux_policycap_names[__POLICYDB_CAPABILITY_MAX] = {
  	"network_peer_controls",
-@@ -1506,6 +1512,231 @@
+@@ -1506,6 +1512,232 @@
  	return sidtab_context_to_sid(sidtab, context, sid);
  }
  
@@ -6876,15 +6876,16 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
 +	*p++ = 0;
 +
 +	typdatum = hashtab_search(pol->p_types.table, scontextp);
-+	if (!typdatum || typdatum->attribute)
-+		goto out;
-+
-+	rcu_read_lock();
-+	is_sus_type = susfs_is_sus_type_rcu(typdatum->value);
-+	rcu_read_unlock();
-+	if (is_sus_type)
-+		goto out;
-+
++	if (typdatum && !typdatum->attribute) {
++		rcu_read_lock();
++		is_sus_type = susfs_is_sus_type_rcu(typdatum->value);
++		rcu_read_unlock();
++		if (likely(is_sus_type))
++			goto out;
++		goto orig_flow;
++	}
++	goto out;
++orig_flow:
 +	ctx->type = typdatum->value;
 +	rc = mls_context_to_sid(pol, oldc, p, ctx, sidtabp, def_sid);
 +	if (rc)
@@ -7055,7 +7056,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  static int security_context_to_sid_core(struct selinux_state *state,
  					const char *scontext, u32 scontext_len,
  					u32 *sid, u32 def_sid, gfp_t gfp_flags,
-@@ -2276,6 +2507,11 @@
+@@ -2276,6 +2508,11 @@
  	oldmapping = state->ss->map.mapping;
  	state->ss->map.mapping = newmap.mapping;
  	state->ss->map.size = newmap.size;
@@ -7067,7 +7068,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  	seqno = ++state->ss->latest_granting;
  	write_unlock_irq(&state->ss->policy_rwlock);
  
-@@ -2983 +3219,6 @@
+@@ -2983 +3220,6 @@
 +#ifdef CONFIG_KSU_SUSFS
 +	if (susfs_is_current_ksu_domain())
 +		seqno = state->ss->latest_granting;
