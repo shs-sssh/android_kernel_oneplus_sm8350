@@ -34,6 +34,8 @@
 # - 上游挂接 fs/proc/bootconfig.c；5.4 无该 proc 入口，改接 fs/proc/cmdline.c，沿用上游 static_branch_likely 判断和伪装缓冲区读取，并保留 cmdline 原有换行。
 # [SUSFS core / fsnotify]
 # - 5.4 的 fsnotify_ops 使用 handle_event 回调并要求 free_mark；上游 handle_inode_event 改为 5.4 的参数签名，补充 free_mark 释放 mark 内存。
+# [SUSFS core / susfs_def.h]
+# - susfs_def.h 的内联 helper 直接使用 current_uid() 与 thread-flag 接口；5.4 调用文件的 include 链不统一，显式包含 cred.h 和 thread_info.h 以提供声明，不改动上游 helper 定义。
 
 # 本补丁功能：
 # 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
