@@ -32,6 +32,8 @@
 # - 5.4 的 __do_execve_file() 在成功及失败出口均释放传入的 struct filename；为供 SukiSU post-exec preinit 回调恢复 INIT_PATH，执行前复制 filename，后置回调使用副本，避免访问已释放对象。
 # [SPOOF_CMDLINE_OR_BOOTCONFIG]
 # - 上游挂接 fs/proc/bootconfig.c；5.4 无该 proc 入口，改接 fs/proc/cmdline.c，沿用上游 static_branch_likely 判断和伪装缓冲区读取，并保留 cmdline 原有换行。
+# [SUSFS core / fsnotify]
+# - 5.4 的 fsnotify_ops 使用 handle_event 回调并要求 free_mark；上游 handle_inode_event 改为 5.4 的参数签名，补充 free_mark 释放 mark 内存。
 
 # 本补丁功能：
 # 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
