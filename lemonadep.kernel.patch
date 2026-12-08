@@ -6345,7 +6345,7 @@ index 3ed05f046c92e2bd9e036b4a95172917dcebf3ac..1dc62e3d02ced161bae2c12f8d5183fc
  	kuid_t kruid, keuid, ksuid;
  
 +#ifdef CONFIG_KSU_SUSFS
-+	ksu_handle_setresuid(ruid, euid, suid);
++	(void)ksu_handle_setresuid(ruid, euid, suid);
 +#endif
 +
  	kruid = make_kuid(ns, ruid);
