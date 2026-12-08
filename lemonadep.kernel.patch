@@ -5512,7 +5512,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..34417965baa7ec7b98176b5138c27010e9e5ca27
 --- /dev/null
 +++ b/include/linux/susfs_def.h
-@@ -0,0 +0,169 @@
+@@ -0,0 +0,174 @@
 +#ifndef KSU_SUSFS_DEF_H
 +#define KSU_SUSFS_DEF_H
 +
@@ -5674,13 +5674,18 @@ index 0000000000000000000000000000000000000000..34417965baa7ec7b98176b5138c27010
 +}
 +
 +#define SUSFS_IS_INODE_SUS_MAP(inode) \
-+        (inode && inode->i_mapping && unlikely(test_bit(AS_FLAGS_SUS_MAP, &inode->i_mapping->flags)) && susfs_is_current_proc_umounted_app())
++        inode && inode->i_mapping && \
++        unlikely(test_bit(AS_FLAGS_SUS_MAP, &inode->i_mapping->flags)) && \
++        susfs_is_current_proc_umounted_app()
 +
 +#define SUSFS_IS_INODE_OPEN_REDIRECT_WITHOUT_UID_CHECK(inode) \
-+        (inode && inode->i_mapping && unlikely(test_bit(AS_FLAGS_OPEN_REDIRECT, &inode->i_mapping->flags)))
++        inode && inode->i_mapping && \
++        unlikely(test_bit(AS_FLAGS_OPEN_REDIRECT, &inode->i_mapping->flags))
 +
 +#define SUSFS_IS_INODE_OPEN_REDIRECT(inode) \
-+        (inode && inode->i_mapping && unlikely(test_bit(AS_FLAGS_OPEN_REDIRECT, &inode->i_mapping->flags)) && susfs_is_current_proc_umounted_app())
++        inode && inode->i_mapping && \
++        unlikely(test_bit(AS_FLAGS_OPEN_REDIRECT, &inode->i_mapping->flags)) && \
++        susfs_is_current_proc_umounted_app()
 +#endif // #ifndef KSU_SUSFS_DEF_H
 diff --git a/kernel/reboot.c b/kernel/reboot.c
 index 790c2f514a5558b3ba2773e2792637d6fc47df32..5e1ed7a1f1c7a6f7150b61ac187bd873b28ebc0e 100644
