@@ -1,4 +1,4 @@
-# 更新时间：2026-12-08（新加坡时间）
+# 更新时间：2026-12-09（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ Linux 5.4 内核补丁
 # 基线：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0。
 # SUSFS 移植来源：SUSFS v2.4.0，gki-android12-5.10 上游（Android 12 / Linux 5.10）。
@@ -25,6 +25,7 @@
 #   由 path_openat() 终止旧 walk、重建 nameidata 后重新解析。
 # [SUS_MOUNT]
 # - proc_namespace：保留目标 5.4 基线的 show_options2 调用，兼容其 super_operations 接口。
+# - 对复用旧 mount ID 的 namespace clone 标记非 IDA 所有权；释放时跳过 ida_free，并在 clone 复制源 flags 后重置标记，避免误释放或泄漏 ID。
 # [KSU / init.rc fstat]
 # - 5.4 的 vfs_fstat() 是 include/linux/fs.h 中的内联包装，并转调 vfs_statx_fd()；
 #   因此在 vfs_statx_fd() 的 vfs_getattr() 后按上游保留 static_branch_unlikely 判断及处理调用。
@@ -763,7 +764,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  	do_delayed_call(&done);
  	return res;
 diff --git a/fs/namespace.c b/fs/namespace.c
-index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1c8fdc503 100644
+index 176bccdf6f3060689213d87b51b190cdbf5bce33..8254900167e701afa0c518f27794a6374ea344ec 100644
 --- a/fs/namespace.c
 +++ b/fs/namespace.c
 @@ -30,10 +30,21 @@
@@ -788,7 +789,19 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  /* Maximum number of mounts in a mount namespace */
  unsigned int sysctl_mount_max __read_mostly = 100000;
  
-@@ -131,7 +142,25 @@ static void mnt_free_id(struct mount *mnt)
+@@ -123,6 +134,11 @@ static int mnt_alloc_id(struct mount *mnt)
+ 
+ static void mnt_free_id(struct mount *mnt)
+ {
++#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++	if (unlikely(mnt->mnt.mnt_flags & VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT))
++		return;
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++
+ 	ida_free(&mnt_id_ida, mnt->mnt_id);
+ }
+ 
+@@ -131,7 +147,25 @@ static void mnt_free_id(struct mount *mnt)
   */
  static int mnt_alloc_group_id(struct mount *mnt)
  {
@@ -814,7 +827,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  
  	if (res < 0)
  		return res;
-@@ -181,6 +210,117 @@ int mnt_get_count(struct mount *mnt)
+@@ -181,6 +215,119 @@ int mnt_get_count(struct mount *mnt)
  #endif
  }
  
@@ -828,6 +841,8 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
 +
 +	if (mnt) {
 +		mnt->mnt_id = old_mnt_id;
++		/* This mount borrows an ID; mark ownership before clone error paths. */
++		mnt->mnt.mnt_flags |= VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
 +
 +		if (name) {
 +			mnt->mnt_devname = kstrdup_const(name,
@@ -932,7 +947,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  static struct mount *alloc_vfsmnt(const char *name)
  {
  	struct mount *mnt = kmem_cache_zalloc(mnt_cache, GFP_KERNEL);
-@@ -617,6 +757,20 @@ struct mount *__lookup_mnt(struct vfsmount *mnt, struct dentry *dentry)
+@@ -617,6 +764,20 @@ struct mount *__lookup_mnt(struct vfsmount *mnt, struct dentry *dentry)
  	struct hlist_head *head = m_hash(mnt, dentry);
  	struct mount *p;
  
@@ -953,7 +968,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  	hlist_for_each_entry_rcu(p, head, mnt_hash)
  		if (&p->mnt_parent->mnt == mnt && p->mnt_mountpoint == dentry)
  			return p;
-@@ -946,7 +1100,21 @@ struct vfsmount *vfs_create_mount(struct fs_context *fc)
+@@ -946,7 +1107,21 @@ struct vfsmount *vfs_create_mount(struct fs_context *fc)
  		return ERR_PTR(-EINVAL);
  	sb = fc->root->d_sb;
  
@@ -975,7 +990,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  	if (!mnt)
  		return ERR_PTR(-ENOMEM);
  
-@@ -1038,8 +1206,42 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+@@ -1038,8 +1213,42 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
  	struct super_block *sb = old->mnt.mnt_sb;
  	struct mount *mnt;
  	int err;
@@ -1018,11 +1033,13 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  	if (!mnt)
  		return ERR_PTR(-ENOMEM);
  
-@@ -1065,6 +1267,11 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
+@@ -1065,6 +1274,13 @@ static struct mount *clone_mnt(struct mount *old, struct dentry *root,
  	mnt->mnt.mnt_flags = old->mnt.mnt_flags;
  	mnt->mnt.mnt_flags &= ~(MNT_WRITE_HOLD|MNT_MARKED|MNT_INTERNAL);
  
 +#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++	/* The ownership marker must not be inherited from the source mount. */
++	mnt->mnt.mnt_flags &= ~VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
 +	if (unlikely(is_mnt_ksu_unshared))
 +		mnt->mnt.mnt_flags |= VFSMOUNT_MNT_FLAGS_KSU_UNSHARED_MNT;
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
@@ -1030,7 +1047,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  	atomic_inc(&sb->s_active);
  	mnt->mnt.mnt_sb = sb;
  	mnt->mnt.mnt_root = dget(root);
-@@ -1699,46 +1906,51 @@ static inline bool may_mandlock(void)
+@@ -1699,46 +1915,51 @@ static inline bool may_mandlock(void)
   * unixes. Our API is identical to OSF/1 to avoid making a mess of AMD
   */
  
@@ -1104,7 +1121,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  SYSCALL_DEFINE2(umount, char __user *, name, int, flags)
  {
  	return ksys_umount(name, flags);
-@@ -3384,6 +3596,9 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
+@@ -3384,6 +3605,9 @@ struct mnt_namespace *copy_mnt_ns(unsigned long flags, struct mnt_namespace *ns,
  	copy_flags = CL_COPY_UNBINDABLE | CL_EXPIRE;
  	if (user_ns != ns->user_ns)
  		copy_flags |= CL_SHARED_TO_SLAVE;
@@ -1114,7 +1131,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..e9ac83befe692ee55a32fb94b5286af1
  	new = copy_tree(old, old->mnt.mnt_root, copy_flags);
  	if (IS_ERR(new)) {
  		namespace_unlock();
-@@ -4166,3 +4381,43 @@ const struct proc_ns_operations mntns_operations = {
+@@ -4166,3 +4390,43 @@ const struct proc_ns_operations mntns_operations = {
  	.install	= mntns_install,
  	.owner		= mntns_owner,
  };
