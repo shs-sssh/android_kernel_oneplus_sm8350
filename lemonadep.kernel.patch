@@ -7157,7 +7157,7 @@ index fe7a4b7d30cfe3076d4e8fffbfee51d290366720..7459db10de8f88748b24119a3642711c
  	select CRYPTO_LZO
 +	select CRYPTO_LZ4
  	help
- 	  Creates virtual block devices called /dev/zramX (0, 1, ...).
+ 	  Creates virtual block devices called /dev/zramX (X = 0, 1, ...).
  	  Pages written to these disks are compressed and stored in memory
 diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
 index 656fadddb35bec4797a88feebe44b46fd8217af8..01386ad7a83e8c35c7df2a43b098473a082870a4 100644
