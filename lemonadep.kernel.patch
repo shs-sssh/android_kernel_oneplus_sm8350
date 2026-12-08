@@ -7197,7 +7197,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  
  /* SECMARK reference count */
  static atomic_t selinux_secmark_refcount = ATOMIC_INIT(0);
-@@ -3351,6 +3360,133 @@
+@@ -3351,6 +3360,135 @@
  	return;
  }
  
@@ -7246,7 +7246,11 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +
 +			if (value) {
 +				const char *str = value;
-+				audit_size = str[size - 1] == '\0' ? size - 1 : size;
++
++				if (str[size - 1] == '\0')
++					audit_size = size - 1;
++				else
++					audit_size = size;
 +			} else {
 +				audit_size = 0;
 +			}
@@ -7320,18 +7324,16 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +					       const char *name, const void *value,
 +					       size_t size, int flags)
 +{
-+	if ((likely(current_uid().val >= 10000 && ksu_selinux_hide_running))) {
-+		susfs_selinux_inode_post_setxattr(dentry, name, value, size, flags);
-+		return;
-+	}
-+	selinux_inode_post_setxattr(dentry, name, value, size, flags);
++	if ((likely(current_uid().val >= 10000 && ksu_selinux_hide_running)))
++		return susfs_selinux_inode_post_setxattr(dentry, name, value, size, flags);
++	return selinux_inode_post_setxattr(dentry, name, value, size, flags);
 +}
 +#endif
 +
  static int selinux_inode_getxattr(struct dentry *dentry, const char *name)
  {
  	const struct cred *cred = current_cred();
-@@ -6610,6 +6746,130 @@
+@@ -6610,6 +6748,130 @@
  	return error;
  }
  
@@ -7462,7 +7464,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  static int selinux_ismaclabel(const char *name)
  {
  	return (strcmp(name, XATTR_SELINUX_SUFFIX) == 0);
-@@ -7083,8 +7343,13 @@
+@@ -7083,8 +7345,13 @@
  	LSM_HOOK_INIT(inode_permission, selinux_inode_permission),
  	LSM_HOOK_INIT(inode_setattr, selinux_inode_setattr),
  	LSM_HOOK_INIT(inode_getattr, selinux_inode_getattr),
@@ -7476,7 +7478,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  	LSM_HOOK_INIT(inode_getxattr, selinux_inode_getxattr),
  	LSM_HOOK_INIT(inode_listxattr, selinux_inode_listxattr),
  	LSM_HOOK_INIT(inode_removexattr, selinux_inode_removexattr),
-@@ -7156,8 +7421,12 @@
+@@ -7156,8 +7423,12 @@
  	LSM_HOOK_INIT(d_instantiate, selinux_d_instantiate),
  
  	LSM_HOOK_INIT(getprocattr, selinux_getprocattr),
