@@ -25,6 +25,9 @@
 #   由 path_openat() 终止旧 walk、重建 nameidata 后重新解析。
 # [SUS_MOUNT]
 # - proc_namespace：保留目标 5.4 基线的 show_options2 调用，兼容其 super_operations 接口。
+# [KSU / init.rc fstat]
+# - 5.4 的 vfs_fstat() 是 include/linux/fs.h 中的内联包装，并转调 vfs_statx_fd()；
+#   因此在 vfs_statx_fd() 的 vfs_getattr() 后按上游保留 static_branch_unlikely 判断及处理调用。
 # [KernelSU / kernel_umount]
 # - 5.4 原有 ksys_umount() 不提供 path_umount()；为适配 SukiSU kernel_umount，拆出
 #   path_umount(struct path *, int)，并保留原 ksys_umount() 入口。
@@ -2373,6 +2376,7 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..732a63803b3dfdbd5da19695b74329d3
 +
 +#ifdef CONFIG_KSU
 +#ifdef CONFIG_KSU_SUSFS
++extern struct static_key_true ksu_is_init_rc_hook_enabled;
 +extern void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr);
 +#endif
 +#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK) && !defined(CONFIG_KSU_TAMPER_SYSCALL_TABLE) && !defined(CONFIG_KSU_HACK_ARM64_BRANCH_LINK)
@@ -2436,7 +2440,7 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..732a63803b3dfdbd5da19695b74329d3
  		error = vfs_getattr(&f.file->f_path, stat,
  				    request_mask, query_flags);
 +#ifdef CONFIG_KSU_SUSFS
-+		if (!error)
++		if (static_branch_unlikely(&ksu_is_init_rc_hook_enabled))
 +			ksu_handle_vfs_fstat(fd, &stat->size);
 +#endif
  		fdput(f);
