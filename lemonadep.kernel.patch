@@ -1475,7 +1475,7 @@ diff --git a/fs/notify/fdinfo.c b/fs/notify/fdinfo.c
 +				dev_t dev = inode->i_sb->s_dev;
 +
 +				susfs_sus_kstat_spoof_inotify_fdinfo(&ino, &dev);
-+				seq_printf(m, "fanotify ino:%lx sdev:%x mflags:%x mask:%x ignored_mask:%x\\n",
++				seq_printf(m, "fanotify ino:%lx sdev:%x mflags:%x mask:%x ignored_mask:%x\n",
 +						   ino, dev, mflags, mark->mask, mark->ignored_mask);
 +				iput(inode);
 +				return;
