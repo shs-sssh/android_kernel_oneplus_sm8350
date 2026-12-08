@@ -4,7 +4,7 @@
 # SUSFS 移植来源：SUSFS v2.4.0，gki-android12-5.10 上游（Android 12 / Linux 5.10）。
 # 应用顺序：先对干净的目标内核源码应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
 #
-# Linux 5.4 必要适配记录（核查时间：2026-12-08 10:56:15，新加坡时间）：
+# Linux 5.4 必要适配记录（核查时间：2026-12-08 10:59:13，新加坡时间）：
 # [Seccomp]
 # - 上游 KernelSU 的 seccomp cache helper 适用版本从 Linux 5.10.2 起；5.4 无该接口，
 #   因此在 kernel/seccomp.c 补入实现并在 include/linux/seccomp.h 声明；接口增加 compat 参数，
@@ -13,6 +13,8 @@
 # - namei：lookup_open() 的 out_no_open 增加检查，覆盖 5.4 中 i_op->lookup() 替换 dentry
 #   后进入该出口的路径；这是 5.4 控制流所需，上游 5.10 无此分支。
 # - readdir：按 5.4 的回调结构调整 sb 字段和补丁位置，隐藏判断逻辑不变。
+# [SUS_MAP]
+# - smaps_rollup：5.4 使用逐 VMA 汇总循环，按该结构跳过隐藏映射；5.10 的合并 VMA 流程不适用于此处。
 # [SUS_MOUNT]
 # - proc_namespace：保留目标 5.4 基线的 show_options2 调用，兼容其 super_operations 接口。
 # [KernelSU / kernel_umount]
@@ -1548,7 +1550,6 @@ index 3f9f5fda8ebf772b6fa3644b17c98d72c2fdc446..5fd1911302da902fc393056ed25fdcaf
  		goto out;
  
 diff --git a/fs/proc/base.c b/fs/proc/base.c
-index 791ade1d1019a766952cec8465dc8b5c07e70c5b..3f5c1b369d68219a1fdb896481bcc724a807ada8 100644
 --- a/fs/proc/base.c
 +++ b/fs/proc/base.c
 @@ -97,6 +97,10 @@
@@ -1562,7 +1563,7 @@ index 791ade1d1019a766952cec8465dc8b5c07e70c5b..3f5c1b369d68219a1fdb896481bcc724
  #include <trace/events/oom.h>
  #include "internal.h"
  #include "fd.h"
-@@ -1787,6 +1791,10 @@ static const char *proc_pid_get_link(struct dentry *dentry,
+@@ -1787,6 +1791,10 @@
  	return ERR_PTR(error);
  }
  
@@ -1573,7 +1574,7 @@ index 791ade1d1019a766952cec8465dc8b5c07e70c5b..3f5c1b369d68219a1fdb896481bcc724
  static int do_proc_readlink(struct path *path, char __user *buffer, int buflen)
  {
  	char *tmp = (char *)__get_free_page(GFP_KERNEL);
-@@ -1796,6 +1804,17 @@ static int do_proc_readlink(struct path *path, char __user *buffer, int buflen)
+@@ -1796,6 +1804,17 @@
  	if (!tmp)
  		return -ENOMEM;
  
@@ -1591,55 +1592,7 @@ index 791ade1d1019a766952cec8465dc8b5c07e70c5b..3f5c1b369d68219a1fdb896481bcc724
  	pathname = d_path(path, tmp, PAGE_SIZE);
  	len = PTR_ERR(pathname);
  	if (IS_ERR(pathname))
-@@ -2116,6 +2135,7 @@ static int map_files_d_revalidate(struct dentry *dentry, unsigned int flags)
- {
- 	unsigned long vm_start, vm_end;
- 	bool exact_vma_exists = false;
-+	struct vm_area_struct *vma;
- 	struct mm_struct *mm = NULL;
- 	struct task_struct *task;
- 	struct inode *inode;
-@@ -2136,8 +2156,13 @@ static int map_files_d_revalidate(struct dentry *dentry, unsigned int flags)
- 	if (!dname_to_vma_addr(dentry, &vm_start, &vm_end)) {
- 		status = down_read_killable(&mm->mmap_sem);
- 		if (!status) {
--			exact_vma_exists = !!find_exact_vma(mm, vm_start,
--							    vm_end);
-+			vma = find_exact_vma(mm, vm_start, vm_end);
-+			exact_vma_exists = !!vma;
-+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+			if (vma && vma->vm_file &&
-+			    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
-+				exact_vma_exists = false;
-+#endif
- 			up_read(&mm->mmap_sem);
- 		}
- 	}
-@@ -2191,6 +2216,11 @@ static int map_files_get_link(struct dentry *dentry, struct path *path)
- 
- 	rc = -ENOENT;
- 	vma = find_exact_vma(mm, vm_start, vm_end);
-+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+	if (vma && vma->vm_file &&
-+	    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
-+		vma = NULL;
-+#endif
- 	if (vma && vma->vm_file) {
- 		*path = vma->vm_file->f_path;
- 		path_get(path);
-@@ -2293,6 +2323,11 @@ static struct dentry *proc_map_files_lookup(struct inode *dir,
- 	vma = find_exact_vma(mm, vm_start, vm_end);
- 	if (!vma)
- 		goto out_no_vma;
-+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+	if (vma->vm_file &&
-+	    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
-+		goto out_no_vma;
-+#endif
- 
- 	if (vma->vm_file)
- 		result = proc_map_files_instantiate(dentry, task,
-@@ -2365,6 +2400,10 @@ proc_map_files_readdir(struct file *file, struct dir_context *ctx)
+@@ -2365,6 +2384,10 @@
  	for (vma = mm->mmap, pos = 2; vma; vma = vma->vm_next) {
  		if (!vma->vm_file)
  			continue;
@@ -1786,7 +1739,6 @@ diff --git a/fs/proc/fd.c b/fs/proc/fd.c
  	if (seq_has_overflowed(m))
  		goto out;
 diff --git a/fs/proc/task_mmu.c b/fs/proc/task_mmu.c
-index d17cce42fe3038068479179d48046f17c9295b44..c4b6fe1c50476c231575bb045f0d10cc2a365a27 100644
 --- a/fs/proc/task_mmu.c
 +++ b/fs/proc/task_mmu.c
 @@ -20,6 +20,9 @@
@@ -1799,7 +1751,7 @@ index d17cce42fe3038068479179d48046f17c9295b44..c4b6fe1c50476c231575bb045f0d10cc
  #include <linux/mm_inline.h>
  #include <linux/ctype.h>
  
-@@ -349,6 +352,14 @@ static void show_vma_header_prefix(struct seq_file *m,
+@@ -349,6 +352,14 @@
  	seq_putc(m, ' ');
  }
  
@@ -1814,7 +1766,7 @@ index d17cce42fe3038068479179d48046f17c9295b44..c4b6fe1c50476c231575bb045f0d10cc
  static void
  show_map_vma(struct seq_file *m, struct vm_area_struct *vma)
  {
-@@ -363,9 +374,36 @@ show_map_vma(struct seq_file *m, struct vm_area_struct *vma)
+@@ -363,9 +374,36 @@
  
  	if (file) {
  		struct inode *inode = file_inode(vma->vm_file);
@@ -1851,104 +1803,55 @@ index d17cce42fe3038068479179d48046f17c9295b44..c4b6fe1c50476c231575bb045f0d10cc
  	}
  
  	start = vma->vm_start;
-@@ -905,6 +943,13 @@ static void show_smap_vma(struct seq_file *m, void *v)
+@@ -935,6 +973,11 @@
+ {
  	struct vm_area_struct *vma = v;
- 	struct mem_size_stats mss;
  
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+	if (vma->vm_file) {
-+		if (SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
-+			return;
-+	}
++	if (vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
++		return 0;
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 +
- 	memset(&mss, 0, sizeof(mss));
+ 	if (vma_pages(vma))
+ 		show_smap_vma(m, vma);
  
- 	smap_gather_stats(vma, &mss);
-@@ -972,7 +1017,10 @@ static int show_smaps_rollup(struct seq_file *m, void *v)
+@@ -972,7 +1015,10 @@
  	hold_task_mempolicy(priv);
  
  	for (vma = priv->mm->mmap; vma; vma = vma->vm_next) {
--		smap_gather_stats(vma, &mss);
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+		if (!vma->vm_file || !(SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))))
-+#endif
++		if (!vma->vm_file || !SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 +			smap_gather_stats(vma, &mss);
+-		smap_gather_stats(vma, &mss);
  		last_vma_end = vma->vm_end;
  	}
  
-@@ -1401,6 +1449,12 @@ static int pagemap_pte_hole(unsigned long start, unsigned long end,
- 			break;
- 
- 		/* Addresses in the VMA. */
+@@ -1680,6 +1726,9 @@
+ 	while (count && (start_vaddr < end_vaddr)) {
+ 		int len;
+ 		unsigned long end;
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+		if (vma->vm_file &&
-+		    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
-+			pme = make_pme(0, 0);
-+		else
-+#endif
- 		if (vma->vm_flags & VM_SOFTDIRTY)
- 			pme = make_pme(0, PM_SOFT_DIRTY);
- 		for (; addr < min(end, vma->vm_end); addr += PAGE_SIZE) {
-@@ -1461,6 +1515,25 @@ static int pagemap_pmd_range(pmd_t *pmdp, unsigned long addr, unsigned long end,
- 	pte_t *pte, *orig_pte;
- 	int err = 0;
++		struct vm_area_struct *vma;
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
  
+ 		pm.pos = 0;
+ 		end = (start_vaddr + PAGEMAP_WALK_SIZE) & PAGEMAP_WALK_MASK;
+@@ -1689,7 +1738,15 @@
+ 		ret = down_read_killable(&mm->mmap_sem);
+ 		if (ret)
+ 			goto out_free;
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+	/*
-+	 * Keep pagemap's one-entry-per-virtual-page ABI while hiding all page
-+	 * state for SUS_MAP files.  Do not skip the range: doing so shifts every
-+	 * subsequent entry relative to its virtual address.
-+	 */
-+	if (vma->vm_file &&
-+	    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))) {
-+		pagemap_entry_t pme = make_pme(0, 0);
-+
-+		for (; addr < end; addr += PAGE_SIZE) {
-+			err = add_to_pagemap(addr, &pme, pm);
-+			if (err)
-+				break;
-+		}
-+		return err;
-+	}
-+#endif
-+
- #ifdef CONFIG_TRANSPARENT_HUGEPAGE
- 	ptl = pmd_trans_huge_lock(pmdp, vma);
- 	if (ptl) {
-@@ -1556,6 +1629,20 @@ static int pagemap_hugetlb_range(pte_t *ptep, unsigned long hmask,
- 	int err = 0;
- 	pte_t pte;
- 
++		vma = find_vma(mm, start_vaddr);
++		if (vma && vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
++			goto bypass_orig_flow;
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
+ 		ret = walk_page_range(mm, start_vaddr, end, &pagemap_ops, &pm);
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+	if (vma->vm_file &&
-+	    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file))) {
-+		pagemap_entry_t pme = make_pme(0, 0);
-+
-+		for (; addr < end; addr += PAGE_SIZE) {
-+			err = add_to_pagemap(addr, &pme, pm);
-+			if (err)
-+				return err;
-+		}
-+		return 0;
-+	}
-+#endif
-+
- 	if (vma->vm_flags & VM_SOFTDIRTY)
- 		flags |= PM_SOFT_DIRTY;
- 
-@@ -2108,6 +2195,12 @@ static int show_numa_map(struct seq_file *m, void *v)
- 	if (!mm)
- 		return 0;
- 
-+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+	/* numa_maps prints the file path independently of show_map_vma(). */
-+	if (file && SUSFS_IS_INODE_SUS_MAP(file_inode(file)))
-+		return 0;
-+#endif
-+
- 	/* Ensure we start with an empty set of numa_maps statistics. */
- 	memset(md, 0, sizeof(*md));
++bypass_orig_flow:
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
+ 		up_read(&mm->mmap_sem);
+ 		start_vaddr = end;
  
 diff --git a/fs/proc_namespace.c b/fs/proc_namespace.c
 --- a/fs/proc_namespace.c
@@ -6479,7 +6382,6 @@ index 3ed05f046c92e2bd9e036b4a95172917dcebf3ac..1dc62e3d02ced161bae2c12f8d5183fc
  	if (copy_to_user(name, &tmp, sizeof(tmp)))
  		return -EFAULT;
 diff --git a/mm/memory.c b/mm/memory.c
-index 51681a170d2e18110cc6c3aa259205859a9a46cc..e2e63460500d323592f6560694f98604785e5dd1 100644
 --- a/mm/memory.c
 +++ b/mm/memory.c
 @@ -41,6 +41,9 @@
@@ -6488,19 +6390,26 @@ index 51681a170d2e18110cc6c3aa259205859a9a46cc..e2e63460500d323592f6560694f98604
  #include <linux/mm.h>
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
 +#include <linux/susfs_def.h>
-+#endif
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
  #include <linux/sched/mm.h>
  #include <linux/sched/coredump.h>
  #include <linux/sched/numa_balancing.h>
-@@ -4553,6 +4556,14 @@ int __access_remote_vm(struct task_struct *tsk, struct mm_struct *mm,
+@@ -4547,12 +4550,21 @@
+ 	if (down_read_killable(&mm->mmap_sem))
+ 		return 0;
+ 
++#ifdef CONFIG_KSU_SUSFS_SUS_MAP
++	vma = find_vma(mm, addr);
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
++
+ 	/* ignore errors, just check how much was successfully transferred */
+ 	while (len) {
+ 		int bytes, ret, offset;
  		void *maddr;
  		struct page *page = NULL;
  
 +#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-+		/* GUP updates @vma for the previous page; refresh it for @addr. */
-+		vma = find_vma(mm, addr);
-+		if (vma && addr >= vma->vm_start && vma->vm_file &&
-+		    SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
++		if (vma && vma->vm_file && SUSFS_IS_INODE_SUS_MAP(file_inode(vma->vm_file)))
 +			break;
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MAP
 +
