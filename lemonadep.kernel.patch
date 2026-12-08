@@ -6614,7 +6614,7 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
  struct avc_entry {
  	u32			ssid;
  	u32			tsid;
-@@ -719,11 +725,27 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
+@@ -719,12 +725,28 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
  
  	rc = security_sid_to_context(sad->state, sad->tsid, &scontext,
  				     &scontext_len);
@@ -6642,6 +6642,7 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
 +#endif
  
  	audit_log_format(ab, " tclass=%s", secclass_map[sad->tclass-1].name);
+ 	if (sad->denied)
 diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
 --- a/security/selinux/selinuxfs.c
@@ -6667,7 +6668,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  enum sel_inos {
  	SEL_ROOT_INO = 2,
  	SEL_LOAD,	/* load policy */
-@@ -221,9 +235,25 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+@@ -221,11 +235,27 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
  	struct selinux_fs_info *fsi = file_inode(filp)->i_sb->s_fs_info;
  	struct page    *status = selinux_kernel_status_page(fsi->state);
  
@@ -6693,6 +6694,8 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +	}
 +#endif // #ifdef CONFIG_KSU_SUSFS
  	return 0;
+ }
+ 
 @@ -634,6 +664,49 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
  	return length;
  }
@@ -6743,7 +6746,8 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  static ssize_t sel_read_checkreqprot(struct file *filp, char __user *buf,
  				     size_t count, loff_t *ppos)
  {
-@@ -776,12 +849,24 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
+@@ -775,13 +848,25 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
+ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
  static ssize_t sel_write_member(struct file *file, char *buf, size_t size);
  
 +#ifdef CONFIG_KSU_SUSFS
@@ -7086,13 +7090,18 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  	seqno = ++state->ss->latest_granting;
  	write_unlock_irq(&state->ss->policy_rwlock);
  
-@@ -2983 +3220,6 @@
+@@ -2980,6 +3217,11 @@
+ 			goto out;
+ 		}
+ 
 +#ifdef CONFIG_KSU_SUSFS
 +	if (susfs_is_current_ksu_domain())
 +		seqno = state->ss->latest_granting;
 +	else
 +#endif
  	seqno = ++state->ss->latest_granting;
+ 	rc = 0;
+ out:
 diff --git a/security/selinux/ss/status.c b/security/selinux/ss/status.c
 index 3c554a442467d1f09cf27103b63ae316f9ce38ea..131be7e3d0ea7468243b7564408b7a389818e8ce 100644
 --- a/security/selinux/ss/status.c
