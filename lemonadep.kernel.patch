@@ -4,7 +4,7 @@
 # SUSFS 移植来源：SUSFS v2.4.0，gki-android12-5.10 上游（Android 12 / Linux 5.10）。
 # 应用顺序：先对干净的目标内核源码应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
 #
-# Linux 5.4 必要适配记录（核查时间：2026-12-08 10:59:13，新加坡时间）：
+# Linux 5.4 必要适配记录（核查时间：2026-12-08 11:01:21，新加坡时间）：
 # [Seccomp]
 # - 上游 KernelSU 的 seccomp cache helper 适用版本从 Linux 5.10.2 起；5.4 无该接口，
 #   因此在 kernel/seccomp.c 补入实现并在 include/linux/seccomp.h 声明；接口增加 compat 参数，
@@ -15,6 +15,9 @@
 # - readdir：按 5.4 的回调结构调整 sb 字段和补丁位置，隐藏判断逻辑不变。
 # [SUS_MAP]
 # - smaps_rollup：5.4 使用逐 VMA 汇总循环，按该结构跳过隐藏映射；5.10 的合并 VMA 流程不适用于此处。
+# [SUS_KSTAT]
+# - 5.4 的 struct kstat 不含 mnt_id；vfs_getattr_nosec 在 filesystem getattr 后直接调用
+#   spoof helper 并传递普通/FUSE 类型，不走 5.10 的 mnt_id/result_mask 中转标记流程。
 # [SUS_MOUNT]
 # - proc_namespace：保留目标 5.4 基线的 show_options2 调用，兼容其 super_operations 接口。
 # [KernelSU / kernel_umount]
@@ -1413,7 +1416,7 @@ diff --git a/fs/notify/fdinfo.c b/fs/notify/fdinfo.c
 +				seq_printf(m, "inotify wd:%x ino:%lx sdev:%x mask:%x ignored_mask:0 ",
 +						inode_mark->wd, ino, dev,
 +						inotify_mark_user_mask(mark));
-+				/* Avoid leaking the original inode through its file handle. */
++				show_mark_fhandle(m, inode);
 +				seq_putc(m, '\n');
 +				iput(inode);
 +				return;
@@ -1470,28 +1473,6 @@ diff --git a/fs/notify/fdinfo.c b/fs/notify/fdinfo.c
  {
  	unsigned int mflags = 0;
  	struct inode *inode;
-@@ -114,6 +193,21 @@
- 		inode = igrab(fsnotify_conn_inode(mark->connector));
- 		if (!inode)
- 			return;
-+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
-+		if (susfs_is_current_app_uid()) {
-+			bool is_fuse = false;
-+			if (susfs_is_inode_sus_kstat(inode, &is_fuse)) {
-+				unsigned long ino = inode->i_ino;
-+				dev_t dev = inode->i_sb->s_dev;
-+
-+				susfs_sus_kstat_spoof_inotify_fdinfo(&ino, &dev);
-+				seq_printf(m, "fanotify ino:%lx sdev:%x mflags:%x mask:%x ignored_mask:%x\n",
-+						   ino, dev, mflags, mark->mask, mark->ignored_mask);
-+				iput(inode);
-+				return;
-+			}
-+		}
-+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
- 		seq_printf(m, "fanotify ino:%lx sdev:%x mflags:%x mask:%x ignored_mask:%x ",
- 			   inode->i_ino, inode->i_sb->s_dev,
- 			   mflags, mark->mask, mark->ignored_mask);
 diff --git a/fs/open.c b/fs/open.c
 index 3f9f5fda8ebf772b6fa3644b17c98d72c2fdc446..5fd1911302da902fc393056ed25fdcaf1a7dcb15 100644
 --- a/fs/open.c
