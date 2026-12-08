@@ -28,6 +28,8 @@
 # [KernelSU / kernel_umount]
 # - 5.4 原有 ksys_umount() 不提供 path_umount()；为适配 SukiSU kernel_umount，拆出
 #   path_umount(struct path *, int)，并保留原 ksys_umount() 入口。
+# [SPOOF_CMDLINE_OR_BOOTCONFIG]
+# - 5.4 使用 /proc/cmdline，替代 5.10 GKI 的 /proc/bootconfig 入口；保留同一伪装缓冲区及序列锁读取逻辑。
 
 # 本补丁功能：
 # 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
@@ -1596,7 +1598,7 @@ index fa762c5fbcb28760dcea21953dc7a42938e2443a..9d7201c55a81dfb56fd52354f3c6498f
  static int cmdline_proc_show(struct seq_file *m, void *v)
  {
 +#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
-+	if (static_branch_unlikely(&susfs_is_fake_cmdline_or_bootconfig_buffer_set)) {
++	if (static_branch_likely(&susfs_is_fake_cmdline_or_bootconfig_buffer_set)) {
 +		susfs_spoof_cmdline_or_bootconfig(m);
 +		seq_putc(m, '\n');
 +		return 0;
