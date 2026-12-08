@@ -6628,7 +6628,7 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
-@@ -41,6 +41,15 @@
+@@ -41,6 +41,20 @@
  #include "objsec.h"
  #include "conditional.h"
  
@@ -6639,12 +6639,17 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +extern bool ksu_selinux_hide_enabled __read_mostly;
 +extern void initialize_fake_status(void);
 +extern int susfs_security_context_str_to_sid(struct selinux_state *, const char *, u32 *, gfp_t);
++extern void susfs_security_compute_av_user(struct selinux_state *state,
++				      u32 ssid,
++				      u32 tsid,
++				      u16 tclass,
++				      struct av_decision *avd);
 +#endif
 +
  enum sel_inos {
  	SEL_ROOT_INO = 2,
  	SEL_LOAD,	/* load policy */
-@@ -221,9 +230,25 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+@@ -221,9 +235,25 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
  	struct selinux_fs_info *fsi = file_inode(filp)->i_sb->s_fs_info;
  	struct page    *status = selinux_kernel_status_page(fsi->state);
  
@@ -6670,7 +6675,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +	}
 +#endif // #ifdef CONFIG_KSU_SUSFS
  	return 0;
-@@ -634,6 +659,49 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
+@@ -634,6 +664,49 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
  	return length;
  }
  
@@ -6720,7 +6725,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  static ssize_t sel_read_checkreqprot(struct file *filp, char __user *buf,
  				     size_t count, loff_t *ppos)
  {
-@@ -776,12 +844,24 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
+@@ -776,12 +849,24 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
  static ssize_t sel_write_member(struct file *file, char *buf, size_t size);
  
 +#ifdef CONFIG_KSU_SUSFS
@@ -6745,7 +6750,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  };
  
  static ssize_t selinux_transaction_write(struct file *file, const char __user *buf, size_t size, loff_t *pos)
-@@ -869,6 +949,56 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
+@@ -869,6 +954,56 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
  	return length;
  }
  
@@ -6781,7 +6786,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +	length = susfs_security_context_str_to_sid(state, tcon, &tsid, GFP_KERNEL);
 +	if (length)
 +		goto out;
-+	security_compute_av_user(state, ssid, tsid, tclass, &avd);
++	susfs_security_compute_av_user(state, ssid, tsid, tclass, &avd);
 +	length = scnprintf(buf, SIMPLE_TRANSACTION_LIMIT, "%x %x %x %x %u %x",
 +			   avd.allowed, 0xffffffff, avd.auditallow, avd.auditdeny,
 +			   avd.seqno, avd.flags);
@@ -6818,21 +6823,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  /* Policy capability names */
  const char *selinux_policycap_names[__POLICYDB_CAPABILITY_MAX] = {
  	"network_peer_controls",
-@@ -1194,6 +1200,13 @@
- 
- 	context_struct_compute_av(policydb, scontext, tcontext, tclass, avd,
- 				  NULL);
-+#ifdef CONFIG_KSU_SUSFS
-+	/* susfs_spoof_avd_allowed_rcu() traverses an RCU hash table. */
-+	rcu_read_lock();
-+	susfs_spoof_avd_allowed_rcu(scontext->type, tcontext->type,
-+					tclass, &avd->allowed);
-+	rcu_read_unlock();
-+#endif
-  out:
- 	read_unlock(&state->ss->policy_rwlock);
- 	return;
-@@ -1506,6 +1519,175 @@
+@@ -1506,6 +1512,231 @@
  	return sidtab_context_to_sid(sidtab, context, sid);
  }
  
@@ -7003,12 +6994,68 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
 +	return susfs_security_context_to_sid_core(state, scontext, scontext_len,
 +						  sid, SECSID_NULL, GFP_KERNEL, 1);
 +}
++
++void susfs_security_compute_av_user(struct selinux_state *state,
++				      u32 ssid,
++				      u32 tsid,
++				      u16 tclass,
++				      struct av_decision *avd)
++{
++	struct policydb *policydb;
++	struct sidtab *sidtab;
++	struct context *scontext = NULL, *tcontext = NULL;
++
++	read_lock(&state->ss->policy_rwlock);
++	avd_init(state, avd);
++	if (!selinux_initialized(state))
++		goto allow;
++
++	policydb = &state->ss->policydb;
++	sidtab = state->ss->sidtab;
++
++	scontext = sidtab_search(sidtab, ssid);
++	if (!scontext) {
++		pr_err("SELinux: %s:  unrecognized SID %d\n",
++		       __func__, ssid);
++		goto out;
++	}
++
++	/* permissive domain? */
++	if (ebitmap_get_bit(&policydb->permissive_map, scontext->type))
++		avd->flags |= AVD_FLAGS_PERMISSIVE;
++
++	tcontext = sidtab_search(sidtab, tsid);
++	if (!tcontext) {
++		pr_err("SELinux: %s:  unrecognized SID %d\n",
++		       __func__, tsid);
++		goto out;
++	}
++
++	if (unlikely(!tclass)) {
++		if (policydb->allow_unknown)
++			goto allow;
++		goto out;
++	}
++
++	context_struct_compute_av(policydb, scontext, tcontext, tclass, avd,
++				  NULL);
++	rcu_read_lock();
++	susfs_spoof_avd_allowed_rcu(scontext->type, tcontext->type,
++					tclass, &avd->allowed);
++	rcu_read_unlock();
++ out:
++	read_unlock(&state->ss->policy_rwlock);
++	return;
++allow:
++	avd->allowed = 0xffffffff;
++	goto out;
++}
 +#endif
 +
  static int security_context_to_sid_core(struct selinux_state *state,
  					const char *scontext, u32 scontext_len,
  					u32 *sid, u32 def_sid, gfp_t gfp_flags,
-@@ -2276,6 +2458,11 @@
+@@ -2276,6 +2507,11 @@
  	oldmapping = state->ss->map.mapping;
  	state->ss->map.mapping = newmap.mapping;
  	state->ss->map.size = newmap.size;
@@ -7020,7 +7067,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  	seqno = ++state->ss->latest_granting;
  	write_unlock_irq(&state->ss->policy_rwlock);
  
-@@ -2983 +3170,6 @@
+@@ -2983 +3219,6 @@
 +#ifdef CONFIG_KSU_SUSFS
 +	if (susfs_is_current_ksu_domain())
 +		seqno = state->ss->latest_granting;
