@@ -6826,7 +6826,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
   out:
  	read_unlock(&state->ss->policy_rwlock);
  	return;
-@@ -1506,6 +1519,167 @@
+@@ -1506,6 +1519,175 @@
  	return sidtab_context_to_sid(sidtab, context, sid);
  }
  
@@ -6982,6 +6982,14 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
 +					     sid, gfp);
 +}
 +
++int susfs_security_context_to_sid_default(struct selinux_state *state,
++					const char *scontext, u32 scontext_len,
++					u32 *sid, u32 def_sid, gfp_t gfp_flags)
++{
++	return susfs_security_context_to_sid_core(state, scontext, scontext_len,
++						  sid, def_sid, gfp_flags, 1);
++}
++
 +int susfs_security_context_to_sid_force(struct selinux_state *state,
 +					const char *scontext, u32 scontext_len,
 +					u32 *sid)
@@ -6994,7 +7002,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  static int security_context_to_sid_core(struct selinux_state *state,
  					const char *scontext, u32 scontext_len,
  					u32 *sid, u32 def_sid, gfp_t gfp_flags,
-@@ -2276,6 +2450,11 @@
+@@ -2276,6 +2458,11 @@
  	oldmapping = state->ss->map.mapping;
  	state->ss->map.mapping = newmap.mapping;
  	state->ss->map.size = newmap.size;
@@ -7006,7 +7014,7 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  	seqno = ++state->ss->latest_granting;
  	write_unlock_irq(&state->ss->policy_rwlock);
  
-@@ -2983 +3162,6 @@
+@@ -2983 +3170,6 @@
 +#ifdef CONFIG_KSU_SUSFS
 +	if (susfs_is_current_ksu_domain())
 +		seqno = state->ss->latest_granting;
