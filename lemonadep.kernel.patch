@@ -7004,6 +7004,13 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  	seqno = ++state->ss->latest_granting;
  	write_unlock_irq(&state->ss->policy_rwlock);
  
+@@ -2983 +3162,6 @@
++#ifdef CONFIG_KSU_SUSFS
++	if (susfs_is_current_ksu_domain())
++		seqno = state->ss->latest_granting;
++	else
++#endif
+ 	seqno = ++state->ss->latest_granting;
 diff --git a/security/selinux/ss/status.c b/security/selinux/ss/status.c
 index 3c554a442467d1f09cf27103b63ae316f9ce38ea..131be7e3d0ea7468243b7564408b7a389818e8ce 100644
 --- a/security/selinux/ss/status.c
