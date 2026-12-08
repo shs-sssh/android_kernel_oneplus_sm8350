@@ -4,31 +4,11 @@
 # SUSFS 移植来源：SUSFS v2.4.0，gki-android12-5.10 上游（Android 12 / Linux 5.10）。
 # 应用顺序：先对干净的目标内核源码应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
 #
-# 静态核查记录：2026-12-08 03:33:15（Europe/Berlin，UTC+01:00）
-# 核查范围：Seccomp reboot allow-cache、SUS_PATH 路径隐藏，以及对应的 SukiSU 接入。
-# 核查基准：LineageOS/android_kernel_oneplus_sm8350，lineage-24.0（Linux 5.4）；
-#            SUSFS v2.4.0 Android 12 / Linux 5.10 上游，patch blob：f8aa9775da5f9f2e5cd73189a251eadde22afd63。
-#
-# 核查结论：
-# 1. Seccomp：reboot syscall 按 native/compat ABI 写入对应 seccomp_filter 的 allow-cache，
-#    保留 filter 级缓存及共享语义；不通过关闭 Seccomp 或 task 级授权位替代 allow-cache。
-#    manager/allow UID 分支的缓存更新、KSU managed 标记及 manager FD 安装顺序已按上游流程核对。
-# 2. SUS_PATH：namei 的快速/慢速查找、RCU/非 RCU 分支、路径逐级遍历及最终打开检查，
-#    均按 SUSFS v2.4.0 上游逻辑移植到 Linux 5.4；readdir 的五类 native/compat 回调均执行
-#    ilookup、susfs_is_inode_sus_path 判断及 inode 引用释放，处理逻辑与上游一致。
-# 3. SukiSU：原始 supercall 已包含三个 SUS_PATH 命令的分发；packages.list 观察器已有
-#    susfs_parse_sus_path_app_strings() UID 过滤刷新入口；当前 SukiSU 补丁未重复改写命令分发。
-# 4. 范围控制：已移除非上游的 fs/dcache.c 全局查找过滤；不在 __d_lookup_rcu()/__d_lookup()
-#    内对所有调用者统一隐藏 SUS_PATH，过滤仅放在上游指定的 namei/readdir 路径。
-#
-# Linux 5.4 适配说明：
-# - lookup_open() 的 out_no_open 处增加局部 SUS_PATH 检查，覆盖 5.4 中 i_op->lookup()
-#   可能替换 dentry 后直达 out_no_open 的路径；这是针对 5.4 控制流的适配，不是 5.10 原文。
-# - readdir 回调字段和 hunk 位置按目标 5.4 源码调整；隐藏判断逻辑仍按 v2.4.0 上游实现。
-#
-# 验证边界：以上为源码对照及补丁上下文静态核查记录；未代表完整内核编译、刷机或设备运行测试通过。
+# Linux 5.4 必要适配记录（核查时间：2026-12-08 10:33:15，新加坡时间）：
+# - fs/namei.c：lookup_open() 的 out_no_open 增加 SUS_PATH 检查，覆盖 5.4 中 i_op->lookup()
+#   替换 dentry 后进入 out_no_open 的路径；这是 5.4 控制流所需，上游 5.10 无此分支。
+# - fs/readdir.c：按 5.4 的回调结构和源码位置调整 sb 字段及补丁上下文；隐藏判断逻辑未改。
 
-#
 # 本补丁功能：
 # 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
 # 2. SUSFS 核心：提供 fs/susfs.c、include/linux/susfs.h 和 susfs_def.h，并在 Linux 5.4 对应的 VFS、dcache、procfs 等路径执行 SUSFS 处理。
