@@ -291,43 +291,6 @@ index 1c949ac25dbb6c92b271bbb5b3b683f9a73b8f58..b3282ad992823f9ee0fd30e43042a5b4
  ifeq ($(CONFIG_BLOCK),y)
  obj-y +=	buffer.o block_dev.o direct-io.o mpage.o
  else
-diff --git a/fs/dcache.c b/fs/dcache.c
-index f1e1b14c3cb15fc4fc2c01a0978165832342c5f5..34bcf11e41550a6cc30ee920232d9a6c5d3a808c 100644
---- a/fs/dcache.c
-+++ b/fs/dcache.c
-@@ -32,6 +32,10 @@
- #include <linux/bit_spinlock.h>
- #include <linux/rculist_bl.h>
- #include <linux/list_lru.h>
-+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-+#include <linux/susfs_def.h>
-+extern __attribute__((hot)) bool susfs_is_inode_sus_path(struct inode *inode);
-+#endif
- #include "internal.h"
- #include "mount.h"
- 
-@@ -2298,6 +2302,10 @@ struct dentry *__d_lookup_rcu(const struct dentry *parent,
- 			if (dentry_cmp(dentry, str, hashlen_len(hashlen)) != 0)
- 				continue;
- 		}
-+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-+		if (dentry->d_inode && susfs_is_inode_sus_path(dentry->d_inode))
-+			continue;
-+#endif
- 		*seqp = seq;
- 		return dentry;
- 	}
-@@ -2379,6 +2387,10 @@ struct dentry *__d_lookup(const struct dentry *parent, const struct qstr *name)
- 
- 		if (dentry->d_name.hash != hash)
- 			continue;
-+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
-+		if (dentry->d_inode && susfs_is_inode_sus_path(dentry->d_inode))
-+			continue;
-+#endif
- 
- 		spin_lock(&dentry->d_lock);
- 		if (dentry->d_parent != parent)
 diff --git a/fs/exec.c b/fs/exec.c
 --- a/fs/exec.c
 +++ b/fs/exec.c
