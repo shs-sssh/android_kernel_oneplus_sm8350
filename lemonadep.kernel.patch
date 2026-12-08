@@ -5700,18 +5700,10 @@ index 790c2f514a5558b3ba2773e2792637d6fc47df32..5e1ed7a1f1c7a6f7150b61ac187bd873
  	int ret = 0;
  
 +#ifdef CONFIG_KSU
-+	/* Only KSU/SUSFS magic values are private handshakes, not real reboots. */
-+	if ((unsigned int)magic1 == 0xDEADBEEF &&
-+	    ((unsigned int)magic2 == 0xCAFEBABE
-+#ifdef CONFIG_KSU_SUSFS
-+	     || (unsigned int)magic2 == 0xFAFAFAFA
-+#endif
-+	    )) {
-+		ret = ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
-+		if (ret)
-+			goto orig_flow;
-+		return ret;
-+	}
++	ret = ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++	if (ret)
++		goto orig_flow;
++	return ret;
 +orig_flow:
 +#endif
  	/* We only trust the superuser with rebooting the system. */
