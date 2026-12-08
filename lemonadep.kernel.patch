@@ -6614,7 +6614,7 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
  struct avc_entry {
  	u32			ssid;
  	u32			tsid;
-@@ -719,12 +725,28 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
+@@ -719,13 +725,29 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
  
  	rc = security_sid_to_context(sad->state, sad->tsid, &scontext,
  				     &scontext_len);
@@ -6642,6 +6642,7 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
 +#endif
  
  	audit_log_format(ab, " tclass=%s", secclass_map[sad->tclass-1].name);
+ 
  	if (sad->denied)
 diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
@@ -7090,9 +7091,10 @@ diff --git a/security/selinux/ss/services.c b/security/selinux/ss/services.c
  	seqno = ++state->ss->latest_granting;
  	write_unlock_irq(&state->ss->policy_rwlock);
  
-@@ -2980,6 +3217,11 @@
+@@ -2980,7 +3217,12 @@
  			goto out;
  		}
+ 	}
  
 +#ifdef CONFIG_KSU_SUSFS
 +	if (susfs_is_current_ksu_domain())
