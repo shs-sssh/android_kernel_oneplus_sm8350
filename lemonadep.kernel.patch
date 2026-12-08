@@ -4,7 +4,7 @@
 # SUSFS 移植来源：SUSFS v2.4.0，gki-android12-5.10 上游（Android 12 / Linux 5.10）。
 # 应用顺序：先对干净的目标内核源码应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
 #
-# Linux 5.4 必要适配记录（核查时间：2026-12-08 11:01:21，新加坡时间）：
+# Linux 5.4 必要适配记录（核查时间：2026-12-08 11:04:05，新加坡时间）：
 # [Seccomp]
 # - 上游 KernelSU 的 seccomp cache helper 适用版本从 Linux 5.10.2 起；5.4 无该接口，
 #   因此在 kernel/seccomp.c 补入实现并在 include/linux/seccomp.h 声明；接口增加 compat 参数，
@@ -18,6 +18,11 @@
 # [SUS_KSTAT]
 # - 5.4 的 struct kstat 不含 mnt_id；vfs_getattr_nosec 在 filesystem getattr 后直接调用
 #   spoof helper 并传递普通/FUSE 类型，不走 5.10 的 mnt_id/result_mask 中转标记流程。
+# [OPEN_REDIRECT]
+# - 5.4 的 lookup_open() 可能在 atomic_open() 内直接完成打开；对有 lookup/create 回退入口的
+#   文件系统改走普通 lookup，使 do_last() 能在 vfs_open() 前执行重定向。
+# - 5.4 没有 5.10 的 open_last_lookups() 阶段；用 do_last() 延迟返回重定向文件名，
+#   由 path_openat() 终止旧 walk、重建 nameidata 后重新解析。
 # [SUS_MOUNT]
 # - proc_namespace：保留目标 5.4 基线的 show_options2 调用，兼容其 super_operations 接口。
 # [KernelSU / kernel_umount]
@@ -784,7 +789,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  finish_open:
  	/* Why this, you ask?  _Now_ we might have grown LOOKUP_JUMPED... */
  	error = complete_walk(nd);
-@@ -3623,9 +3829,34 @@
+@@ -3623,9 +3829,29 @@
  		const struct open_flags *op,
  		struct file *file)
  {
@@ -801,12 +806,7 @@ diff --git a/fs/namei.c b/fs/namei.c
 +		struct path fake_path;
 +
 +		fake_filename = susfs_open_redirect_spoof_do_sys_openat(path.dentry->d_inode);
-+		if (IS_ERR(fake_filename)) {
-+			error = PTR_ERR(fake_filename);
-+			path_put(&path);
-+			return error;
-+		}
-+		if (fake_filename) {
++		if (fake_filename && !IS_ERR(fake_filename)) {
 +			error = filename_lookup(old_dfd, fake_filename,
 +					 flags | LOOKUP_DIRECTORY, &fake_path, NULL);
 +			path_put(&path);
@@ -819,7 +819,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  	if (unlikely(error))
  		return error;
  	error = mnt_want_write(path.mnt);
-@@ -3653,9 +3884,34 @@
+@@ -3653,9 +3879,29 @@
  
  static int do_o_path(struct nameidata *nd, unsigned flags, struct file *file)
  {
@@ -836,12 +836,7 @@ diff --git a/fs/namei.c b/fs/namei.c
 +			struct path fake_path;
 +
 +			fake_filename = susfs_open_redirect_spoof_do_sys_openat(path.dentry->d_inode);
-+			if (IS_ERR(fake_filename)) {
-+				error = PTR_ERR(fake_filename);
-+				path_put(&path);
-+				return error;
-+			}
-+			if (fake_filename) {
++			if (fake_filename && !IS_ERR(fake_filename)) {
 +				error = filename_lookup(old_dfd, fake_filename, flags,
 +						 &fake_path, NULL);
 +				path_put(&path);
@@ -854,7 +849,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  		audit_inode(nd->name, path.dentry, 0);
  		error = vfs_open(&path, file);
  		path_put(&path);
-@@ -3666,8 +3922,17 @@
+@@ -3666,8 +3912,17 @@
  static struct file *path_openat(struct nameidata *nd,
  			const struct open_flags *op, unsigned flags)
  {
@@ -872,7 +867,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  
  	file = alloc_empty_file(op->open_flag, current_cred());
  	if (IS_ERR(file))
-@@ -3681,11 +3946,29 @@
+@@ -3681,11 +3936,29 @@
  		const char *s = path_init(nd, flags);
  		while (!(error = link_path_walk(s, nd)) &&
  			(error = do_last(nd, file, op)) > 0) {
@@ -902,7 +897,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  	if (likely(!error)) {
  		if (likely(file->f_mode & FMODE_OPENED))
  			return file;
-@@ -4886,6 +5169,11 @@
+@@ -4886,6 +5159,11 @@
   *
   * Does not call security hook.
   */
@@ -914,7 +909,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  int vfs_readlink(struct dentry *dentry, char __user *buffer, int buflen)
  {
  	struct inode *inode = d_inode(dentry);
-@@ -4894,8 +5182,16 @@
+@@ -4894,8 +5172,16 @@
  	int res;
  
  	if (unlikely(!(inode->i_opflags & IOP_DEFAULT_READLINK))) {
@@ -932,7 +927,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  
  		if (!d_is_symlink(dentry))
  			return -EINVAL;
-@@ -4911,6 +5207,15 @@
+@@ -4911,6 +5197,15 @@
  		if (IS_ERR(link))
  			return PTR_ERR(link);
  	}
