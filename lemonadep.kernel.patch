@@ -2065,7 +2065,7 @@ index 301c4a4ba1d05d656d13183252577e230e0c962a..ab74097f38aa0dbbee9d01a6c9daaed4
  
 +#ifdef CONFIG_KSU_SUSFS
 +extern struct static_key_true ksu_is_init_rc_hook_enabled;
-+extern __attribute__((cold)) void ksu_handle_sys_read(unsigned int fd);
++extern void ksu_handle_sys_read(unsigned int fd);
 +#endif
 +
  const struct file_operations generic_ro_fops = {
