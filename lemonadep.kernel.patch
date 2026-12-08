@@ -2255,14 +2255,13 @@ index 07a3b5baa40472251abbe15ac209137832f0ebe1..0e7e2f49376335f5dee4f5de8dda662d
  	struct dir_context ctx;
  	struct old_linux_dirent __user * dirent;
  	int result;
-@@ -147,7 +157,10 @@ static int fillonedir(struct dir_context *ctx, const char *name, int namlen,
+@@ -147,6 +157,9 @@ static int fillonedir(struct dir_context *ctx, const char *name, int namlen,
  		container_of(ctx, struct readdir_callback, ctx);
  	struct old_linux_dirent __user * dirent;
  	unsigned long d_ino;
 +#ifdef CONFIG_KSU_SUSFS_SUS_PATH
 +	struct inode *inode;
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
- 
  
  	if (buf->result)
  		return -EINVAL;
@@ -2403,14 +2402,13 @@ index 07a3b5baa40472251abbe15ac209137832f0ebe1..0e7e2f49376335f5dee4f5de8dda662d
  	struct dir_context ctx;
  	struct compat_old_linux_dirent __user *dirent;
  	int result;
-@@ -416,7 +489,10 @@ static int compat_fillonedir(struct dir_context *ctx, const char *name,
+@@ -416,6 +489,9 @@ static int compat_fillonedir(struct dir_context *ctx, const char *name,
  		container_of(ctx, struct compat_readdir_callback, ctx);
  	struct compat_old_linux_dirent __user *dirent;
  	compat_ulong_t d_ino;
 +#ifdef CONFIG_KSU_SUSFS_SUS_PATH
 +	struct inode *inode;
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
- 
  
  	if (buf->result)
  		return -EINVAL;
