@@ -6621,7 +6621,7 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
-@@ -41,6 +41,15 @@
+@@ -41,7 +41,16 @@
  #include "objsec.h"
  #include "conditional.h"
  
@@ -6632,7 +6632,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +extern bool ksu_selinux_hide_enabled __read_mostly;
 +extern void initialize_fake_status(void);
 +extern int susfs_security_context_str_to_sid(struct selinux_state *, const char *, u32 *, gfp_t);
-
+ 
 +#endif
 +
  enum sel_inos {
@@ -7098,7 +7098,7 @@ diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -348,6 +348,26 @@
+@@ -348,7 +348,27 @@
  	return false;
  }
  #endif /* SECCOMP_ARCH_NATIVE */
@@ -7125,7 +7125,7 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
  
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
-
+ 
 diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 --- a/security/selinux/hooks.c
 +++ b/security/selinux/hooks.c
@@ -7453,7 +7453,7 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
  #include <linux/idr.h>
  #include <linux/input/mt.h>
  #include <linux/module.h>
-@@ -379,6 +384,10 @@
+@@ -379,7 +384,11 @@
  			       unsigned int type, unsigned int code, int value)
  {
  	int disposition = input_get_disposition(dev, type, code, &value);
@@ -7464,3 +7464,4 @@ index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e
  
  	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
  		add_input_randomness(type, code, value);
+ 
