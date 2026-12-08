@@ -38,7 +38,7 @@
 # - susfs_def.h 的内联 helper 直接使用 current_uid() 与 thread-flag 接口；5.4 调用文件的 include 链不统一，显式包含 cred.h 和 thread_info.h 以提供声明，不改动上游 helper 定义。
 # [SELinux]
 # - 5.4 将状态页实现置于 security/selinux/ss/status.c；按此文件路径及 state->ss 内的状态字段适配上游状态页处理。
-# - 5.4 已有 security_compute_av_user() 和 security_context_to_sid_core()；将上游新增 helper 的处理并入现有入口，policydb/sidtab 按 policy_rwlock 保护。
+# - 5.4 的 policydb/sidtab 存于 state->ss，并由 policy_rwlock 保护；按此布局单独移植上游 susfs_security_compute_av_user()，普通 security_compute_av_user() 保持原样。
 # - 5.4 的 policydb 符号表通过 hashtab_search() 查询；SusFS 类型过滤的 RCU 哈希查询单独持有 RCU 读锁。
 # - 5.4 的 security_sid_to_context() 返回需释放的上下文字符串；AVC 伪装提前结束原流程时释放该字符串。
 # - security_set_bools() 同样递增 latest_granting；按上游保留 KSU 域的序号，避免布尔值更新改变策略序号。
