@@ -2402,7 +2402,7 @@ index 07a3b5baa40472251abbe15ac209137832f0ebe1..0e7e2f49376335f5dee4f5de8dda662d
  	struct dir_context ctx;
  	struct compat_old_linux_dirent __user *dirent;
  	int result;
-@@ -416,6 +489,9 @@ static int compat_fillonedir(struct dir_context *ctx, const char *name,
+@@ -417,6 +490,9 @@ static int compat_fillonedir(struct dir_context *ctx, const char *name,
  		container_of(ctx, struct compat_readdir_callback, ctx);
  	struct compat_old_linux_dirent __user *dirent;
  	compat_ulong_t d_ino;
@@ -2460,7 +2460,7 @@ index 07a3b5baa40472251abbe15ac209137832f0ebe1..0e7e2f49376335f5dee4f5de8dda662d
 +#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH
  	compat_ulong_t d_ino;
  	int reclen = ALIGN(offsetof(struct compat_linux_dirent, d_name) +
- 	namlen + 2, sizeof(compat_long_t));
+ 		namlen + 2, sizeof(compat_long_t));
 @@ -500,6 +597,18 @@ static int compat_filldir(struct dir_context *ctx, const char *name, int namlen,
  		buf->error = -EOVERFLOW;
  		return -EOVERFLOW;
