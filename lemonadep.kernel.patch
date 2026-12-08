@@ -4,7 +4,7 @@
 # SUSFS 移植来源：SUSFS v2.4.0，gki-android12-5.10 上游（Android 12 / Linux 5.10）。
 # 应用顺序：先对干净的目标内核源码应用本补丁，再按构建流程集成 SukiSU 并应用 lemonadep.sukisu.patch。
 #
-# Linux 5.4 必要适配记录（核查时间：2026-12-08 10:42:50，新加坡时间）：
+# Linux 5.4 必要适配记录（核查时间：2026-12-08 10:56:15，新加坡时间）：
 # [Seccomp]
 # - 上游 KernelSU 的 seccomp cache helper 适用版本从 Linux 5.10.2 起；5.4 无该接口，
 #   因此在 kernel/seccomp.c 补入实现并在 include/linux/seccomp.h 声明；接口增加 compat 参数，
@@ -13,6 +13,11 @@
 # - namei：lookup_open() 的 out_no_open 增加检查，覆盖 5.4 中 i_op->lookup() 替换 dentry
 #   后进入该出口的路径；这是 5.4 控制流所需，上游 5.10 无此分支。
 # - readdir：按 5.4 的回调结构调整 sb 字段和补丁位置，隐藏判断逻辑不变。
+# [SUS_MOUNT]
+# - proc_namespace：保留目标 5.4 基线的 show_options2 调用，兼容其 super_operations 接口。
+# [KernelSU / kernel_umount]
+# - 5.4 原有 ksys_umount() 不提供 path_umount()；为适配 SukiSU kernel_umount，拆出
+#   path_umount(struct path *, int)，并保留原 ksys_umount() 入口。
 
 # 本补丁功能：
 # 1. 构建与调用接入：提供 SUSFS/KSU 所需的内核构建配置、头文件及内核调用入口。
