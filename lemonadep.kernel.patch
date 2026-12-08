@@ -6621,7 +6621,7 @@ diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
 --- a/security/selinux/selinuxfs.c
 +++ b/security/selinux/selinuxfs.c
-@@ -41,6 +41,16 @@
+@@ -41,6 +41,15 @@
  #include "objsec.h"
  #include "conditional.h"
  
@@ -6631,7 +6631,6 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +extern bool ksu_selinux_hide_running __read_mostly;
 +extern bool ksu_selinux_hide_enabled __read_mostly;
 +extern void initialize_fake_status(void);
-+extern int susfs_security_context_to_sid(struct selinux_state *, const char *, u32, u32 *, gfp_t);
 +extern int susfs_security_context_str_to_sid(struct selinux_state *, const char *, u32 *, gfp_t);
 
 +#endif
@@ -6639,7 +6638,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  enum sel_inos {
  	SEL_ROOT_INO = 2,
  	SEL_LOAD,	/* load policy */
-@@ -224,9 +234,25 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
+@@ -224,9 +233,25 @@ static int sel_open_handle_status(struct inode *inode, struct file *filp)
  	struct selinux_fs_info *fsi = file_inode(filp)->i_sb->s_fs_info;
  	struct page    *status = selinux_kernel_status_page(fsi->state);
  
@@ -6665,11 +6664,14 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
 +	}
 +#endif // #ifdef CONFIG_KSU_SUSFS
  	return 0;
-@@ -634,6 +660,46 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
+@@ -634,6 +659,49 @@ static ssize_t sel_write_context(struct file *file, char *buf, size_t size)
  	return length;
  }
  
 +#ifdef CONFIG_KSU_SUSFS
++extern int susfs_security_context_to_sid(struct selinux_state *state,
++				    const char *scontext, u32 scontext_len, u32 *sid,
++				    gfp_t gfp);
 +static ssize_t susfs_sel_write_context(struct file *file, char *buf, size_t size)
 +{
 +	struct selinux_fs_info *fsi = file_inode(file)->i_sb->s_fs_info;
@@ -6712,7 +6714,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  static ssize_t sel_read_checkreqprot(struct file *filp, char __user *buf,
  				     size_t count, loff_t *ppos)
  {
-@@ -776,12 +842,24 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
+@@ -776,12 +844,24 @@ static ssize_t sel_write_user(struct file *file, char *buf, size_t size);
  static ssize_t sel_write_member(struct file *file, char *buf, size_t size);
  
 +#ifdef CONFIG_KSU_SUSFS
@@ -6737,7 +6739,7 @@ index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb
  };
  
  static ssize_t selinux_transaction_write(struct file *file, const char __user *buf, size_t size, loff_t *pos)
-@@ -869,6 +947,56 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
+@@ -869,6 +949,56 @@ static ssize_t sel_write_access(struct file *file, char *buf, size_t size)
  	return length;
  }
  
@@ -7135,7 +7137,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  
  /* SECMARK reference count */
  static atomic_t selinux_secmark_refcount = ATOMIC_INIT(0);
-@@ -3351,6 +3360,132 @@
+@@ -3351,6 +3360,133 @@
  	return;
  }
  
@@ -7232,7 +7234,8 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +	rc = susfs_security_context_to_sid_force(&selinux_state, value, size,
 +						 &newsid);
 +	if (rc) {
-+		pr_err("SELinux: unable to map context to SID for (%s, %lu), rc=%d\n",
++		pr_err("SELinux:  unable to map context to SID"
++		       "for (%s, %lu), rc=%d\n",
 +		       inode->i_sb->s_id, inode->i_ino, -rc);
 +		return;
 +	}
@@ -7268,7 +7271,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  static int selinux_inode_getxattr(struct dentry *dentry, const char *name)
  {
  	const struct cred *cred = current_cred();
-@@ -6610,6 +6745,131 @@
+@@ -6610,6 +6746,130 @@
  	return error;
  }
  
@@ -7357,7 +7360,6 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
 +		error = -EINVAL;
 +		if (sid == 0)
 +			goto abort_change;
-+		error = -EPERM;
 +		if (!current_is_single_threaded()) {
 +			error = security_bounded_transition(&selinux_state,
 +							    tsec->sid, sid);
