@@ -164,7 +164,7 @@ index 8e25fb7aa9387740421006f6809ea484c9d0c58f..3d29619a98fd30108447b36472b152ef
  
  struct glink_msg {
  	__le16 cmd;
-@@ -1288,30 +1286,92 @@ static irqreturn_t qcom_glink_native_intr(int irq, void *data)
+@@ -1288,30 +1286,105 @@ static irqreturn_t qcom_glink_native_intr(int irq, void *data)
  {
  	struct qcom_glink *glink = data;
  	struct glink_msg msg;
@@ -289,7 +289,7 @@ index 8e25fb7aa9387740421006f6809ea484c9d0c58f..3d29619a98fd30108447b36472b152ef
  			mbox_send_message(glink->mbox_chan, NULL);
  			mbox_client_txdone(glink->mbox_chan, 0);
  			break;
-@@ -1364,13 +1425,29 @@ static irqreturn_t qcom_glink_native_intr(int irq, void *data)
+@@ -1364,13 +1425,30 @@ static irqreturn_t qcom_glink_native_intr(int irq, void *data)
  			break;
  		}
  
@@ -2376,7 +2376,7 @@ diff --git a/fs/stat.c b/fs/stat.c
 index 298eb77668a766cf9feafa586bba613a6fe19eeb..732a63803b3dfdbd5da19695b74329d39a16c09e 100644
 --- a/fs/stat.c
 +++ b/fs/stat.c
-@@ -17,9 +17,42 @@
+@@ -17,9 +17,43 @@
  #include <linux/syscalls.h>
  #include <linux/pagemap.h>
  #include <linux/compat.h>
