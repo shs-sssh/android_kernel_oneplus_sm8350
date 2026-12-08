@@ -45,15 +45,8 @@ jobs:
           cd kernel_source
           patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.kernel.patch"
 
-      # 6. 集成 NoMount v2.3.1
-      - name: "6. Integrate NoMount v2.3.1"
-        run: |
-          set -euo pipefail
-          cd kernel_source
-          curl --retry 5 --retry-all-errors --retry-delay 5 -fL "https://raw.githubusercontent.com/maxsteeel/nomount/v2.3.1/kernel/setup.sh" | bash -s v2.3.1
-
-      # 7. 接入 SukiSU d8aafb
-      - name: "7. Integrate SukiSU d8aafb"
+      # 6. 接入 SukiSU d8aafb
+      - name: "6. Integrate SukiSU d8aafb"
         run: |
           KSU="${GITHUB_WORKSPACE}/kernel_source/KernelSU"
           git init "$KSU"
@@ -65,8 +58,8 @@ jobs:
           ln -s ../KernelSU/kernel drivers/kernelsu
           sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
-      # 8. 配置并编译内核（KPM 完全关闭）
-      - name: "8. Configure and Build Kernel Image"
+      # 7. 配置并编译内核（SukiSU + SUSFS）
+      - name: "7. Configure and Build Kernel Image"
         run: |
           set -euo pipefail
           cd kernel_source
@@ -75,9 +68,7 @@ jobs:
           IMAGE="$OUT/arch/arm64/boot/Image"
 
           cat << 'EOF' >> "$DEFCONFIG"
-          CONFIG_RPS=y
           CONFIG_SECCOMP_FILTER=y
-          CONFIG_FANOTIFY=y
           CONFIG_KSU=y
           CONFIG_KSU_FEATURE_ADBROOT=y
           CONFIG_KSU_SUSFS=y
@@ -92,9 +83,6 @@ jobs:
           CONFIG_KSU_SUSFS_ENABLE_LOG=y
           CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
           CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
-          CONFIG_SECURITY_YAMA=y
-          CONFIG_NTFS_FS=y
-          CONFIG_NOMOUNT=y
           EOF
 
           MAKE_ARGS=(
@@ -117,8 +105,8 @@ jobs:
           make "${MAKE_ARGS[@]}" -j"$(nproc)"
 
           test -s "$IMAGE"
-      # 9. 打包普通内核 Image（不执行额外注入）
-      - name: "9. Pack AnyKernel3 ZIP"
+      # 8. 打包普通内核 Image（不执行额外注入）
+      - name: "8. Pack AnyKernel3 ZIP"
         run: |
           set -euo pipefail
           git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3
@@ -128,8 +116,8 @@ jobs:
           cd AnyKernel3
           zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Kernel-Lineage-OP9P-d8aafb.zip" * -x README.md '*placeholder'
 
-      # 10. 上传构建产物
-      - name: "10. Upload Kernel Artifact"
+      # 9. 上传构建产物
+      - name: "9. Upload Kernel Artifact"
         uses: actions/upload-artifact@v7
         with:
           name: SukiSU-SUSFS-Image

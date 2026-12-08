@@ -51,15 +51,8 @@ jobs:
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH"
 
-      # 4. 按主工作流集成 NoMount
-      - name: "4. Integrate NoMount v2.3.1"
-        run: |
-          set -euo pipefail
-          cd "$GITHUB_WORKSPACE/kernel_source"
-          curl --retry 5 --retry-all-errors --retry-delay 5 -fL "https://raw.githubusercontent.com/maxsteeel/nomount/v2.3.1/kernel/setup.sh" | bash -s v2.3.1
-
-      # 5. 拉取主工作流锁定的 SukiSU 源码
-      - name: "5. Checkout SukiSU d8aafb"
+      # 4. 拉取主工作流锁定的 SukiSU 源码
+      - name: "4. Checkout SukiSU d8aafb"
         run: |
           set -euo pipefail
           EXPECTED=d8aafb76eeef070dad2dc39161ddf922545fce90
@@ -69,8 +62,8 @@ jobs:
           git -C "$KSU" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$KSU" rev-parse HEAD)" = "$EXPECTED"
 
-      # 6. 应用 SukiSU 补丁并接入 Kbuild
-      - name: "6. Apply SukiSU patch and integrate Kbuild"
+      # 5. 应用 SukiSU 补丁并接入 Kbuild
+      - name: "5. Apply SukiSU patch and integrate Kbuild"
         run: |
           set -euo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
@@ -84,8 +77,8 @@ jobs:
           sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
           grep -Fq 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
-      # 7. 只检查 AK3 打包和上传流程
-      - name: "7. Check AnyKernel3 packaging and upload"
+      # 6. 只检查 AK3 打包和上传流程
+      - name: "6. Check AnyKernel3 packaging and upload"
         run: |
           set -euo pipefail
           python3 - "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.yml" <<'PY'
@@ -110,6 +103,6 @@ jobs:
           print("AK3 打包和上传流程检查通过")
           PY
 
-      # 8. 预检结果
-      - name: "8. Preflight Result"
+      # 7. 预检结果
+      - name: "7. Preflight Result"
         run: echo "内核补丁、SukiSU 补丁和主工作流流程检查通过。"
