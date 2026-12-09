@@ -1,43 +1,16 @@
-# 修改时间：2026年12月9日（UTC+08:00）
-# 功能说明：按 SukiSU 管理器中的实际显示名称分类，按调用和处理顺序说明。
+# 修改日期：2026年12月9日
 #
-# [管理器身份识别]
-# - dynamic_sig_fallback 遍历安装目录时精确跳过 "." 和 ".."，按 base.apk 名称识别管理器 APK；
-#   对 DT_UNKNOWN 目录项也继续遍历，避免文件系统未提供 d_type 时漏掉管理器。
-# - 管理器 UID 被识别后，用于管理 KSU FD 安装权限和 KSU 管理进程标记。
+# [管理器身份识别] 精确识别 base.apk，兼容 DT_UNKNOWN 目录项；识别结果用于管理器 FD 权限和进程标记。
+# [传统 SU 命令支持] 导出 SuCompat 状态接口；5.4 syscall 入口通过 copy_from_user()/untagged_addr() 处理用户路径，保留 execveat 重定向，并在 chroot 中跳过重定向。
+# [优先级 UID 过滤] inode_rename observer 调用 susfs_parse_priority_app_strings()，刷新包名对应 UID。
+# [Seccomp 状态] native/compat reboot syscall 加入 action-cache；通过 TIF_KSU_MANAGED 标记管理器及获准进程。
+# [超级用户] KSU FD 请求限制为管理器 UID；ksud effective capability 加入 CAP_DAC_READ_SEARCH。
 #
-# [传统 SU 命令支持]
-# - 导出 ksu_su_compat_is_enabled()，供内核 syscall 入口判断 SuCompat 当前是否启用。
-# - Linux 5.4 的 faccessat/newfstatat 钩子位于 syscall 入口，此时路径仍是用户空间指针；
-#   先通过 copy_from_user() 和 untagged_addr() 读取并判断 SU_PATH，再按规则改写为 shell 路径。
-# - execveat 及兼容执行路径继续按原有规则把 SU 请求导向 ksud 或 shell；相关提示使用单次输出。
-# - 在 execveat、faccessat、newfstatat 的路径改写前检查 chroot 环境；处于 chroot 时跳过重定向。
-#
-# [优先级 UID 过滤]
-# - package observer 在 inode_rename 快速/慢速路径的 track_throne(false) 之后调用
-#   susfs_parse_priority_app_strings()，重新解析包名对应的 UID，刷新 SUSFS 优先级过滤表。
-# - 该刷新路径使用 Linux 5.4 的 LSM inode_rename observer 时序，不混用 5.10 的 fsnotify/task_work 路径。
-#
-# [Seccomp 状态]
-# - 按 native/compat ABI 将 reboot syscall 加入对应 seccomp_filter 的 action-cache。
-# - UID 切换时为管理器和获准的 KSU 管理进程设置 TIF_KSU_MANAGED；SuCompat 在 Seccomp 快速拒绝前
-#   先检查该标记，未标记进程继续遵守原有 Seccomp 限制。
-# - action-cache 属于 seccomp_filter；共享同一 filter 的任务共享缓存命中，不是 task 级授权隔离。
-#
-# [超级用户]
-# - KSU FD supercall 负责 FD 安装、释放和请求处理；非 root 请求仅接受管理器 UID 发起的请求。
-# - 管理器 UID 的切换路径安装管理器 FD，并设置对应的 KSU 管理进程标记。
-# - ksud 的 root profile 仅在 effective capability 集合中加入 CAP_DAC_READ_SEARCH，
-#   permitted 和 inheritable capability 集合保持原值。
-#
-# [与旧版 lemonadep.sukisu.patch 的功能差异]
-# - 传统 SU 命令支持的 faccessat/stat 接口由旧版 struct filename ** 改为 5.4 syscall 入口的
-#   const char __user **；新接口在 VFS 创建 struct filename 之前读取用户路径，重定向行为和 chroot 保护保留。
-# - execveat、管理器 APK 识别、优先级 UID 刷新、Seccomp reboot 缓存、TIF_KSU_MANAGED、
-#   KSU FD 权限检查及 ksud CAP_DAC_READ_SEARCH 均保留对应功能，没有独立功能缺项。
-# - 旧版说明中的“SELinux 权限快照”在旧/新两个 SukiSU 补丁的实际代码中均没有对应实现，
-#   因此不列为本补丁功能。
-#
+# [与旧版 lemonadep.sukisu.patch 的差异]
+# - faccessat/stat 从旧版 struct filename ** 改为 5.4 syscall 入口的 const char __user **；路径重定向和 chroot 保护保留。
+# - execveat、管理器识别、优先级 UID 刷新、Seccomp、TIF_KSU_MANAGED、KSU FD 权限及 ksud capability 均保留；没有实际功能缺项。
+# - 旧版注释中的“SELinux 权限快照”在两版代码中均无对应实现。
+
 diff --git a/kernel/extension/dynamic_sig_fallback.c b/kernel/extension/dynamic_sig_fallback.c
 index 50f3c4a8005036acebd0068d7b163a5df9c43b27..5f53197a14477c8bb1083cbd22726682e230d4c0 100644
 --- a/kernel/extension/dynamic_sig_fallback.c
