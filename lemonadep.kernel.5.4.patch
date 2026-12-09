@@ -5567,7 +5567,8 @@ diff --git a/fs/read_write.c b/fs/read_write.c
 +#endif
  	return ksys_read(fd, buf, count);
  }
- diff --git a/drivers/input/input.c b/drivers/input/input.c
+ 
+diff --git a/drivers/input/input.c b/drivers/input/input.c
 index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e8dd44d7f 100644
 --- a/drivers/input/input.c
 +++ b/drivers/input/input.c
