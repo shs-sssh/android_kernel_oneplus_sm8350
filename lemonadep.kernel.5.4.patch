@@ -12,6 +12,7 @@
 # 7. Seccomp 接口：提供 ksu_seccomp_allow_cache()，分别处理 native/compat action-cache，并提供配置关闭时的空实现。
 # 8. 其他内核兼容：接入 SUSFS 所需的内存、系统调用、挂载及内核构建适配。
 # 9. zRAM LZ4 压缩：为 ZRAM 选择 CRYPTO_LZ4，并将默认压缩算法从 lzo-rle 改为 lz4。
+# 10. SukiSU builtin 5.4 手动接口：接入 read、vfs_fstat、input_event、reboot 和 setresuid 调用入口。
 # 修改时间：2026年12月9日 21:07:21（UTC+08:00）
 
 diff --git a/block/ioprio.c b/block/ioprio.c
@@ -1499,7 +1500,7 @@ diff --git a/fs/susfs.c b/fs/susfs.c
 new file mode 100644
 --- /dev/null
 +++ b/fs/susfs.c
-@@ -0,0 +1,2604 @@
+@@ -0,0 +0,2604 @@
 +#include <linux/version.h>
 +#include <linux/cred.h>
 +#include <linux/fs.h>
@@ -4113,7 +4114,7 @@ diff --git a/include/linux/susfs.h b/include/linux/susfs.h
 new file mode 100644
 --- /dev/null
 +++ b/include/linux/susfs.h
-@@ -0,0 +1,262 @@
+@@ -0,0 +0,262 @@
 +#ifndef KSU_SUSFS_H
 +#define KSU_SUSFS_H
 +
@@ -4385,7 +4386,7 @@ diff --git a/include/linux/susfs_def.h b/include/linux/susfs_def.h
 new file mode 100644
 --- /dev/null
 +++ b/include/linux/susfs_def.h
-@@ -0,0 +1,173 @@
+@@ -0,0 +0,173 @@
 +#ifndef KSU_SUSFS_DEF_H
 +#define KSU_SUSFS_DEF_H
 +
@@ -4829,11 +4830,12 @@ diff --git a/fs/readdir.c b/fs/readdir.c
 diff --git a/fs/stat.c b/fs/stat.c
 --- a/fs/stat.c
 +++ b/fs/stat.c
-@@ -17,10 +17,24 @@
+@@ -17,10 +17,30 @@
  #include <linux/syscalls.h>
  #include <linux/pagemap.h>
  #include <linux/compat.h>
 +#ifdef CONFIG_KSU_SUSFS
++#include <linux/jump_label.h>
 +#include <linux/susfs_def.h>
 +#endif // #ifdef CONFIG_KSU_SUSFS
  
@@ -4846,6 +4848,11 @@ diff --git a/fs/stat.c b/fs/stat.c
 +extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);
 +#endif
 +
++#ifdef CONFIG_KSU_SUSFS
++extern struct static_key_true ksu_is_init_rc_hook_enabled;
++extern void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr);
++#endif
++
 +#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 +extern bool susfs_is_inode_sus_kstat(struct inode *inode, bool *out_is_fuse);
 +extern void susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode, struct kstat *stat, u32 result_mask);
@@ -4854,7 +4861,7 @@ diff --git a/fs/stat.c b/fs/stat.c
  /**
   * generic_fillattr - Fill in the basic attributes from the inode struct
   * @inode: Inode to use as the source
-@@ -77,9 +91,49 @@
+@@ -77,9 +97,49 @@
  	if (IS_AUTOMOUNT(inode))
  		stat->attributes |= STATX_ATTR_AUTOMOUNT;
  
@@ -4904,10 +4911,14 @@ diff --git a/fs/stat.c b/fs/stat.c
  
  	generic_fillattr(inode, stat);
  	return 0;
-@@ -144,6 +198,11 @@
+@@ -144,6 +204,15 @@
  	if (f.file) {
  		error = vfs_getattr(&f.file->f_path, stat,
  				    request_mask, query_flags);
++#ifdef CONFIG_KSU_SUSFS
++		if (static_branch_unlikely(&ksu_is_init_rc_hook_enabled))
++			ksu_handle_vfs_fstat(fd, &stat->size);
++#endif
 +#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 +		if (stat->result_mask & (STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT)) {
 +			stat->result_mask &= ~(STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT);
@@ -4916,7 +4927,7 @@ diff --git a/fs/stat.c b/fs/stat.c
  		fdput(f);
  	}
  	return error;
-@@ -165,6 +224,7 @@
+@@ -165,6 +234,7 @@
   *
   * 0 will be returned on success, and a -ve error code if unsuccessful.
   */
@@ -4924,7 +4935,7 @@ diff --git a/fs/stat.c b/fs/stat.c
  int vfs_statx(int dfd, const char __user *filename, int flags,
  	      struct kstat *stat, u32 request_mask)
  {
-@@ -172,6 +232,13 @@
+@@ -172,6 +242,13 @@
  	int error = -EINVAL;
  	unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;
  
@@ -4938,7 +4949,7 @@ diff --git a/fs/stat.c b/fs/stat.c
  	if ((flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |
  		       AT_EMPTY_PATH | KSTAT_QUERY_FLAGS)) != 0)
  		return -EINVAL;
-@@ -189,6 +256,11 @@
+@@ -189,6 +266,11 @@
  		goto out;
  
  	error = vfs_getattr(&path, stat, request_mask, flags);
@@ -5190,18 +5201,21 @@ diff --git a/kernel/kallsyms.c b/kernel/kallsyms.c
 diff --git a/kernel/sys.c b/kernel/sys.c
 --- a/kernel/sys.c
 +++ b/kernel/sys.c
-@@ -197,6 +197,10 @@
+@@ -197,6 +197,13 @@
  	return error;
  }
  
 +#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
 +extern bool susfs_is_priority_uid_filtered(uid_t uid);
 +#endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
++#ifdef CONFIG_KSU_SUSFS
++extern int ksu_handle_setresuid(uid_t ruid, uid_t euid, uid_t suid);
++#endif
 +
  SYSCALL_DEFINE3(setpriority, int, which, int, who, int, niceval)
  {
  	struct task_struct *g, *p;
-@@ -242,6 +246,10 @@
+@@ -242,6 +249,10 @@
  		if (!who)
  			uid = cred->uid;
  		else if (!uid_eq(uid, cred->uid)) {
@@ -5212,7 +5226,7 @@ diff --git a/kernel/sys.c b/kernel/sys.c
  			user = find_user(uid);
  			if (!user)
  				goto out_unlock;	/* No processes for this user */
-@@ -310,6 +318,10 @@
+@@ -310,6 +321,10 @@
  		if (!who)
  			uid = cred->uid;
  		else if (!uid_eq(uid, cred->uid)) {
@@ -5223,7 +5237,22 @@ diff --git a/kernel/sys.c b/kernel/sys.c
  			user = find_user(uid);
  			if (!user)
  				goto out_unlock;	/* No processes for this user */
-@@ -1240,12 +1252,20 @@
+@@ -629,10 +644,14 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+ 	struct user_namespace *ns = current_user_ns();
+ 	const struct cred *old;
+ 	struct cred *new;
+ 	int retval;
+ 	kuid_t kruid, keuid, ksuid;
+ 
++#ifdef CONFIG_KSU_SUSFS
++	(void)ksu_handle_setresuid(ruid, euid, suid);
++#endif
++
+ 	kruid = make_kuid(ns, ruid);
+ 	keuid = make_kuid(ns, euid);
+ 	ksuid = make_kuid(ns, suid);
+ 
+@@ -1240,12 +1259,20 @@
  	return ret;
  }
  
@@ -5480,3 +5509,85 @@ diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
  
  /* Module params (documentation at end) */
  static unsigned int num_devices = 1;
+diff --git a/fs/read_write.c b/fs/read_write.c
+--- a/fs/read_write.c
++++ b/fs/read_write.c
+@@ -25,4 +25,10 @@
+ #include <linux/uaccess.h>
+ #include <asm/unistd.h>
+ 
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/jump_label.h>
++extern struct static_key_true ksu_is_init_rc_hook_enabled;
++extern void ksu_handle_sys_read(unsigned int fd);
++#endif
++
+ const struct file_operations generic_ro_fops = {
+@@ -594,5 +600,9 @@
+ 
+ SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
+ {
++#ifdef CONFIG_KSU_SUSFS
++	if (static_branch_unlikely(&ksu_is_init_rc_hook_enabled))
++		ksu_handle_sys_read(fd);
++#endif
+ 	return ksys_read(fd, buf, count);
+ }
+
+diff --git a/drivers/input/input.c b/drivers/input/input.c
+index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e8dd44d7f 100644
+--- a/drivers/input/input.c
++++ b/drivers/input/input.c
+@@ -10,6 +10,11 @@
+ 
+ #include <linux/init.h>
+ #include <linux/types.h>
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/jump_label.h>
++extern struct static_key_true ksu_is_input_hook_enabled;
++extern int ksu_handle_input_handle_event(unsigned int *type, unsigned int *code, int *value);
++#endif
+ #include <linux/idr.h>
+ #include <linux/input/mt.h>
+ #include <linux/module.h>
+@@ -379,6 +384,10 @@
+ 			       unsigned int type, unsigned int code, int value)
+ {
+ 	int disposition = input_get_disposition(dev, type, code, &value);
++#ifdef CONFIG_KSU_SUSFS
++	if (static_branch_unlikely(&ksu_is_input_hook_enabled))
++		ksu_handle_input_handle_event(&type, &code, &value);
++#endif
+ 
+ 	if (disposition != INPUT_IGNORE_EVENT && type != EV_SYN)
+ 		add_input_randomness(type, code, value);
+
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 790c2f514a5558b3ba2773e2792637d6fc47df32..5e1ed7a1f1c7a6f7150b61ac187bd873b28ebc0e 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -18,6 +18,10 @@
+ #include <linux/syscore_ops.h>
+ #include <linux/uaccess.h>
+ 
++#ifdef CONFIG_KSU_SUSFS
++extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);
++#endif
++
+ /*
+  * this indicates whether you can reboot with ctrl-alt-del: the default is yes
+  */
+@@ -317,6 +321,13 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 	char buffer[256];
+ 	int ret = 0;
+ 
++#ifdef CONFIG_KSU_SUSFS
++	ret = ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++	if (ret)
++		goto orig_flow;
++	return ret;
++orig_flow:
++#endif
+ 	/* We only trust the superuser with rebooting the system. */
+ 	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
+ 		return -EPERM;
