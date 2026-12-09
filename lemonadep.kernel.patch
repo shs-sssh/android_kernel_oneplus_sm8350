@@ -19,8 +19,9 @@
 # - 5.4 的 struct kstat 不含 mnt_id；vfs_getattr_nosec 在 filesystem getattr 后直接调用
 #   spoof helper 并传递普通/FUSE 类型，不走 5.10 的 mnt_id/result_mask 中转标记流程。
 # [OPEN_REDIRECT]
-# - 5.4 的 lookup_open() 可能在 atomic_open() 内直接完成打开；对有 lookup/create 回退入口的
-#   文件系统改走普通 lookup，使 do_last() 能在 vfs_open() 前执行重定向。
+# - 5.4 的 lookup_open() 可能在 atomic_open() 内直接完成打开；FUSE 不支持 SUSFS OPEN_REDIRECT，
+#   因此保留 FUSE 原生 atomic_open()；仅对其他具备 lookup/create 回退入口的文件系统改走普通 lookup，
+#   使 do_last() 能在 vfs_open() 前执行重定向。
 # - 5.4 没有 5.10 的 open_last_lookups() 阶段；用 do_last() 延迟返回重定向文件名，
 #   由 path_openat() 终止旧 walk、重建 nameidata 后重新解析。
 # [SUS_MOUNT]
@@ -521,12 +522,12 @@ diff --git a/fs/namei.c b/fs/namei.c
  	if (dir_inode->i_op->atomic_open) {
 +#ifdef CONFIG_KSU_SUSFS_OPEN_REDIRECT
 +		/*
-+		 * 5.4 resolves and atomically opens inside lookup_open(). For
-+		 * filesystems with a normal lookup path, resolve first so
-+		 * do_last() can apply SUSFS redirection before vfs_open().
-+		 * Keep atomic_open for filesystems without the fallback methods.
++		 * Keep FUSE on its native atomic_open() path: SUSFS OPEN_REDIRECT
++		 * explicitly rejects FUSE. Other filesystems resolve first so
++		 * do_last() can apply redirection before vfs_open().
 +		 */
-+		if (dir_inode->i_op->lookup &&
++		if (dir_inode->i_sb->s_magic != FUSE_SUPER_MAGIC &&
++		    dir_inode->i_op->lookup &&
 +		    (!(open_flag & O_CREAT) || dir_inode->i_op->create))
 +			goto no_open;
 +#endif
