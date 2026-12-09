@@ -41,6 +41,10 @@
 # - 5.4 的 fsnotify_ops 使用 handle_event 回调并要求 free_mark；上游 handle_inode_event 改为 5.4 的参数签名，补充 free_mark 释放 mark 内存。
 # [SUSFS core / susfs_def.h]
 # - susfs_def.h 的内联 helper 直接使用 current_uid() 与 thread-flag 接口；5.4 调用文件的 include 链不统一，显式包含 cred.h 和 thread_info.h 以提供声明，不改动上游 helper 定义。
+# [SUSFS / PRIORITY_UID_FILTER]
+# - fs/susfs.c 中的包名校验、packages.list UID 解析、10000–19999 bitmap、RCU 发布/查询、重解析 worker 和并发门控，与随附 SUSFS v2.4.0 gki-android12-5.10（088fd87d）源码内容一致；与 qgki-android11-5.4 上游相比，仅少了两处包围 kfree_rcu(old_bitmap, rcu) 的 if (old_bitmap) 防护。该防护的上游注释指向 Linux 5.3 之前的兼容问题，目标 Linux 5.4 保留 5.10 写法。
+# - ioprio_get/set 与 getpriority/setpriority 的 UID 过滤条件和行为与两版上游一致；5.4 上游使用 __kuid_val()，本补丁及 5.10 使用 .val，均读取 kuid_t 的数值。ioprio 的 who 非零判断位置不同，但目标代码只在 who 非零分支执行过滤。
+# - CMD_SUSFS_SET_PRIORITY_UID_FILTER（0x60030）、应用 UID 范围（10000–19999）、应用名缓冲区大小（65535）、数据结构和函数接口均已核对；Kconfig 开关及 supercall 分发由 SukiSU 基线提供。
 # [SELinux]
 # - 5.4 将状态页实现置于 security/selinux/ss/status.c；按此文件路径及 state->ss 内的状态字段适配上游状态页处理。
 # - 5.4 的 policydb/sidtab 存于 state->ss，并由 policy_rwlock 保护；按此布局单独移植上游 susfs_security_compute_av_user()，普通 security_compute_av_user() 保持原样。
@@ -56,7 +60,7 @@
 # 5. SUS_MAP：过滤指定文件的内存映射信息，覆盖 maps、map_files、pagemap 及相关远程内存检查路径。
 # 6. SUS_KSTAT：伪装指定文件的 stat/statfs、设备号和 inode 等属性，并处理 proc fd、映射及文件通知信息中的泄漏路径。
 # 7. OPEN_REDIRECT：在 Linux 5.4 的路径解析、VFS 打开、临时文件、O_PATH、readlink 和 proc 显示路径中执行路径重定向。
-# 8. UID 优先级过滤：在 ioprio_get/set 与 getpriority/setpriority 中，根据 SUSFS 规则限制对指定目标 UID 的优先级查询和设置。
+# 8. UID 优先级过滤：按配置的应用包名解析 UID，并通过 RCU bitmap 在 ioprio_get/set 与 getpriority/setpriority 中过滤指定目标 UID；核心实现与 5.10 v2.4.0 及 5.4 qgki 上游对齐。
 # 9. SELinux 隐藏与伪装：识别 KSU 域，并对 SELinux 状态、策略规则和 AVC 信息进行隐藏或伪装，支持上下文转换及 inode SELinux 标签设置。
 # 10. 系统信息伪装：支持 uname、/proc/cmdline 等系统信息的伪装处理。
 # 11. 执行路径处理：在 execve/execveat 流程中调用 KSU sucompat 前置与后置处理及 preinit 文件处理；处理失败时回退原执行路径并清理临时 FD。
