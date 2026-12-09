@@ -1,15 +1,16 @@
-# 修改日期：2026年12月9日
+# 修改时间：2026-12-09 23:50:48 +08:00
 #
-# [管理器身份识别] 精确识别 base.apk，兼容 DT_UNKNOWN 目录项；识别结果用于管理器 FD 权限和进程标记。
-# [传统 SU 命令支持] 导出 SuCompat 状态接口；5.4 syscall 入口通过 copy_from_user()/untagged_addr() 处理用户路径，保留 execveat 重定向，并在 chroot 中跳过重定向。
-# [优先级 UID 过滤] inode_rename observer 调用 susfs_parse_priority_app_strings()，刷新包名对应 UID。
-# [Seccomp 状态] native/compat reboot syscall 加入 action-cache；通过 TIF_KSU_MANAGED 标记管理器及获准进程。
-# [超级用户] KSU FD 请求限制为管理器 UID；ksud effective capability 加入 CAP_DAC_READ_SEARCH。
+# 功能说明
+# [01] 管理器身份识别：精确识别 base.apk，兼容 DT_UNKNOWN 目录项；识别结果用于管理器 FD 权限和进程标记。
+# [02] 传统 SU 命令支持：导出 SuCompat 状态接口；5.4 syscall 入口通过 copy_from_user()/untagged_addr() 处理用户路径，保留 execveat 重定向，并在 chroot 中跳过重定向。
+# [03] 优先级 UID 过滤：inode_rename observer 调用 susfs_parse_priority_app_strings()，刷新包名对应 UID。
+# [04] Seccomp 状态：native/compat reboot syscall 加入 action-cache；通过 TIF_KSU_MANAGED 标记管理器及获准进程。
+# [05] 超级用户：KSU FD 请求限制为管理器 UID；ksud effective capability 加入 CAP_DAC_READ_SEARCH。
 #
-# [与旧版 lemonadep.sukisu.patch 的差异]
-# - faccessat/stat 从旧版 struct filename ** 改为 5.4 syscall 入口的 const char __user **；路径重定向和 chroot 保护保留。
-# - execveat、管理器识别、优先级 UID 刷新、Seccomp、TIF_KSU_MANAGED、KSU FD 权限及 ksud capability 均保留；没有实际功能缺项。
-# - 旧版注释中的“SELinux 权限快照”在两版代码中均无对应实现。
+# 与 Linux 5.10 Android 12 SUSFS 适配基线的差异
+# [01] SuCompat 路径接口：5.4 的 faccessat/stat 在 syscall 入口处理 const char __user **；按 5.4 路径生命周期读取并改写用户路径，保留重定向和 chroot 保护。
+# [02] 优先级 UID 刷新：通过 Linux 5.4 的 LSM inode_rename observer 刷新包名对应 UID，按当前内核接口适配。
+# [03] SukiSU syscall、Seccomp、管理器 FD 和 capability 相关钩子独立于 SUSFS 核心，配合 lemonadep.kernel.5.4.patch 提供 5.4 builtin 接口。
 
 diff --git a/kernel/extension/dynamic_sig_fallback.c b/kernel/extension/dynamic_sig_fallback.c
 index 50f3c4a8005036acebd0068d7b163a5df9c43b27..5f53197a14477c8bb1083cbd22726682e230d4c0 100644
