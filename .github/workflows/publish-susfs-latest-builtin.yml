@@ -61,9 +61,13 @@ jobs:
 
           KSU="$PWD/KernelSU"
           git init -q "$KSU"
-          git -C "$KSU" fetch --quiet --depth=1 \
-            https://codeberg.org/ShirkNeko/SukiSU.git \
-            d8aafb76eeef070dad2dc39161ddf922545fce90
+          PRIMARY_URL="https://codeberg.org/ShirkNeko/SukiSU.git"
+          FALLBACK_URL="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
+          KSU_COMMIT="d8aafb76eeef070dad2dc39161ddf922545fce90"
+          if ! git -C "$KSU" fetch --quiet --depth=1 "$PRIMARY_URL" "$KSU_COMMIT"; then
+            echo "::warning::Codeberg fetch failed; falling back to the legacy SukiSU repository."
+            git -C "$KSU" fetch --quiet --depth=1 "$FALLBACK_URL" "$KSU_COMMIT"
+          fi
           git -C "$KSU" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$KSU" rev-parse HEAD)" = "d8aafb76eeef070dad2dc39161ddf922545fce90"
           cd "$KSU"
