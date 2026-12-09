@@ -1,4 +1,4 @@
-# 更新时间：2026-12-08（新加坡时间）
+# 更新时间：2026-12-09（新加坡时间）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ SukiSU builtin 补丁
 # SukiSU 基线：d8aafb76eeef070dad2dc39161ddf922545fce90。
 # 用途：应用到上述固定 SukiSU 源码树；与 lemonadep.kernel.patch 配套使用。
@@ -8,7 +8,7 @@
 # 本补丁功能：
 # 1. 管理器 APK 识别：遍历安装目录时准确跳过 "." 和 ".."，识别 base.apk，并兼容 DT_UNKNOWN 等目录项类型，避免漏检管理器。
 # 2. SU 兼容路径重定向：提供内核侧 sucompat 状态查询及 Linux 5.4 faccessat/newfstatat 路径处理，将 SU 路径按规则重定向至 shell 或 ksud，并对相关状态提示进行单次输出。
-# 3. 优先级 UID 过滤：在 packages.list rename 完成后通过 task_work 延迟重新解析 UID，避免读取旧文件内容。
+# 3. 优先级 UID 过滤：在 packages.list rename 观察路径中按上游方式触发 UID 列表重新解析。
 # 4. SELinux 权限快照：在 KSU 修改策略规则前，按源类型、目标类型和对象类别保存原始 allow 权限位图，供 SUSFS 进行权限判断及 AVC 日志伪装规避。
 # 5. KSU FD supercall：记录 FD 安装、释放及请求处理状态，并校验非 root 请求仅由管理器 UID 发起。
 # 6. Seccomp：按 native/compat ABI 将 reboot syscall 加入对应 seccomp_filter 的 action-cache，并设置 SukiSU 原有 TIF_KSU_MANAGED 标记；缓存属于 filter，共享该 filter 的任务共享缓存命中，不做 task 级授权隔离。
@@ -283,65 +283,15 @@ diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
  	return;
 
 diff --git a/kernel/manager/pkg_observer.c b/kernel/manager/pkg_observer.c
-index 679fe9d3e0e9682961aa04c17772843040f0ca49..748585f0f568f2b99f27aae0d0c23a78e607eaa9 100644
 --- a/kernel/manager/pkg_observer.c
 +++ b/kernel/manager/pkg_observer.c
-@@ -23,6 +23,36 @@
- 
- static void *system_dir_inode_ptr = nullptr;
- 
-+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-+static void ksu_priority_uid_filter_refresh_tw_func(struct callback_head *cb)
-+{
-+	kfree(cb);
-+	if (current->flags & PF_EXITING)
-+		return;
-+	susfs_parse_priority_app_strings();
-+}
-+
-+static void ksu_defer_priority_uid_filter_refresh(void)
-+{
-+	struct callback_head *cb;
-+
-+	if (current->flags & PF_KTHREAD)
-+		goto skipped;
-+
-+	cb = kzalloc(sizeof(*cb), GFP_KERNEL);
-+	if (!cb)
-+		goto skipped;
-+
-+	cb->func = ksu_priority_uid_filter_refresh_tw_func;
-+	if (!task_work_add(current, cb, true))
-+		return;
-+
-+	kfree(cb);
-+skipped:
-+	pr_warn("defer priority UID filter refresh failed; skipping refresh\n");
-+}
-+#endif
-+
- static noinline void ksu_grab_data_system_inode()
- {
- 	struct path path;
-@@ -54,8 +84,8 @@
- 	pr_info("renameat: %s -> %s, new path: %s\n", old_dentry->d_iname, new_dentry->d_iname, buf);
- 	track_throne(false);
- #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
--	// Renew the priority uid bitmap filter after packages.list changed
--	susfs_parse_priority_app_strings();
-+	// Refresh the priority UID bitmap after the packages.list rename completes.
-+	ksu_defer_priority_uid_filter_refresh();
- #endif
- #if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
- 	// Renew the sus path uid bitmap filter after packages.list changed
-@@ -110,6 +140,10 @@
+@@ -110,6 +110,9 @@
  
  	pr_info("renameat: %s -> %s, /data/system d_inode: 0x%lx \n", old_dentry->d_iname, new_dentry->d_iname, system_dir_inode_ptr);
  	track_throne(false);
 +#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-+	// Refresh the priority UID bitmap after the packages.list rename completes.
-+	ksu_defer_priority_uid_filter_refresh();
-+#endif
++	susfs_parse_priority_app_strings();
++#endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
  #if defined(CONFIG_KSU_SUSFS_SUS_PATH) 
  	// Renew the sus path uid bitmap filter after packages.list changed
  	susfs_parse_sus_path_app_strings();
