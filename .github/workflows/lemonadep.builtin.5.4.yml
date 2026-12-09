@@ -2,6 +2,17 @@ name: lemonadep.builtin.5.4.yml
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - lineage-24.0
+    paths:
+      - 'lemonadep.kernel.5.4.patch'
+      - 'lemonadep.sukisu.5.4.patch'
+      - '.github/workflows/lemonadep.builtin.5.4.yml'
+
+concurrency:
+  group: builtin-build-5.4-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
