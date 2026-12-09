@@ -6246,7 +6246,7 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
  struct avc_entry {
  	u32			ssid;
  	u32			tsid;
-@@ -719,13 +725,29 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
+@@ -719,12 +725,28 @@ static void avc_audit_post_callback(struct audit_buffer *ab, void *a)
  
  	rc = security_sid_to_context(sad->state, sad->tsid, &scontext,
  				     &scontext_len);
@@ -6275,7 +6275,6 @@ index 7e1e6bc881b0670b2d02c6ddff7fcef1e34b1536..b8e06c9cd913e926e5a76c6bc580a220
  
  	audit_log_format(ab, " tclass=%s", secclass_map[sad->tclass-1].name);
  
- 	if (sad->denied)
 diff --git a/security/selinux/selinuxfs.c b/security/selinux/selinuxfs.c
 index ee2bcca111005d643202d0855896984eaf41a63e..09839c1c6dcdc218040128eb7ba82beb3708520b 100644
 --- a/security/selinux/selinuxfs.c
@@ -7126,7 +7125,7 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  	LSM_HOOK_INIT(inode_getxattr, selinux_inode_getxattr),
  	LSM_HOOK_INIT(inode_listxattr, selinux_inode_listxattr),
  	LSM_HOOK_INIT(inode_removexattr, selinux_inode_removexattr),
-@@ -7156,8 +7423,12 @@
+@@ -7156,7 +7423,11 @@
  	LSM_HOOK_INIT(d_instantiate, selinux_d_instantiate),
  
  	LSM_HOOK_INIT(getprocattr, selinux_getprocattr),
@@ -7138,7 +7137,6 @@ diff --git a/security/selinux/hooks.c b/security/selinux/hooks.c
  
  	LSM_HOOK_INIT(ismaclabel, selinux_ismaclabel),
  	LSM_HOOK_INIT(secctx_to_secid, selinux_secctx_to_secid),
- 	LSM_HOOK_INIT(release_secctx, selinux_release_secctx),
 diff --git a/drivers/input/input.c b/drivers/input/input.c
 index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e8dd44d7f 100644
 --- a/drivers/input/input.c
