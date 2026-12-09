@@ -1,30 +1,32 @@
-# 修改日期：2026年12月9日
+# 修改时间：2026-12-09 23:50:48 +08:00
 #
-# [SuS 路径支持] 路径解析识别 SUS_PATH，目录枚举过滤标记目录项。
-# [SuS 循环路径] 启动或路径状态重建时重新标记目标路径。
-# [SuS 路径 UID 过滤] 按应用 UID 控制路径可见性，包名变更后由 SukiSU observer 刷新。
-# [SuS 挂载支持] 按进程视图过滤 mountinfo、mounts、fdinfo、statfs 等挂载信息。
-# [对所有进程隐藏 SuS 挂载] 控制隐藏范围。
-# [SuS Kstat 支持] 伪装 stat/statx/fstat 属性；5.4 fstat 在 vfs_statx_fd() 后处理。
-# [SUS Map 支持] 过滤 maps、smaps、map_files 等映射信息，并限制对应映射的远程读取。
-# [开放重定向支持] 在路径解析、open、O_PATH、readlink 等路径按规则重定向。
-# [欺骗 uname 支持] 伪装 uname 返回的 Kernel Release 和 Kernel Version。
-# [欺骗 Cmdline/Bootconfig] 有设置接口，但未接入 /proc/cmdline 和 /proc/bootconfig 读取出口。
-# [日志记录支持] 控制 SUSFS 内核日志。
-# [隐藏 KSU SuSFS 符号] 在 /proc/kallsyms 输出阶段过滤 KSU/SUSFS 符号。
-# [优先级 UID 过滤] 在 priority/ioprio 接口过滤指定 UID，由 package observer 刷新 UID 表。
-# [AVC 日志欺骗] SUSFS 的 avc_audit_post_callback() 未接通；SukiSU 内置 AVC 伪装通过 slow_avc_audit Kprobe 处理 su/ksu SID，依赖 CONFIG_KPROBES，正常可用时无需重复移植 SUSFS 钩子。
-# [隐藏 SELinux 修改] 接入 SELinux status/selinuxfs 状态伪装及相关策略处理。
-# [传统 SU 命令支持] 在 execveat、faccessat、newfstatat 等入口接入 SuCompat。
-# [Seccomp 状态] 提供 native/compat action-cache 接口，配合 TIF_KSU_MANAGED 标记。
-# [内核辅助接口] 接入 init.rc、vfs_fstat、input_event、reboot、setresuid；ZRAM 默认使用 LZ4。
+# 功能说明（按 SukiSU 管理器显示名称编号）
+# [01] SuS 路径支持：路径解析识别 SUS_PATH，目录枚举过滤标记目录项。
+# [01.1] SuS 循环路径：启动或路径状态重建时重新标记目标路径。
+# [02] SuS 路径 UID 过滤：按应用 UID 控制路径可见性，包名变更后由 SukiSU observer 刷新。
+# [03] SuS 挂载支持：按进程视图过滤 mountinfo、mounts、fdinfo、statfs 等挂载信息。
+# [04] 对所有进程隐藏 SuS 挂载：控制隐藏范围。
+# [05] SuS Kstat 支持：伪装 stat/statx/fstat 属性；5.4 fstat 在 vfs_statx_fd() 后处理。
+# [06] SUS Map 支持：过滤 maps、smaps、map_files 等映射信息，并限制对应映射的远程读取。
+# [07] 开放重定向支持：在路径解析、open、O_PATH、readlink 等路径按规则重定向。
+# [08] 欺骗 uname 支持：伪装 uname 返回的 Kernel Release 和 Kernel Version。
+# [09] 欺骗 Cmdline/Bootconfig：有设置接口，但未接入 /proc/cmdline 和 /proc/bootconfig 读取出口。
+# [10] 日志记录支持：控制 SUSFS 内核日志。
+# [11] 隐藏 KSU SuSFS 符号：在 /proc/kallsyms 输出阶段过滤 KSU/SUSFS 符号。
+# [12] 优先级 UID 过滤：在 priority/ioprio 接口过滤指定 UID，由 package observer 刷新 UID 表。
+# [13] AVC 日志欺骗：SUSFS 的 avc_audit_post_callback() 未接通；SukiSU 内置 AVC 伪装通过 slow_avc_audit Kprobe 处理 su/ksu SID，依赖 CONFIG_KPROBES。
+# [14] 隐藏 SELinux 修改：接入 SELinux status/selinuxfs 状态伪装及相关策略处理。
+# [15] 传统 SU 命令支持：在 execveat、faccessat、newfstatat 等入口接入 SuCompat。
+# [16] Seccomp 状态：提供 native/compat action-cache 接口，配合 TIF_KSU_MANAGED 标记。
+# [17] 内核辅助接口：接入 init.rc、vfs_fstat、input_event、reboot、setresuid；ZRAM 默认使用 LZ4。
 #
-# [与旧版 lemonadep.kernel.patch 的差异]
-# - Cmdline/Bootconfig：旧版有 /proc/cmdline 读取钩子；当前补丁未接入 proc 读取出口。
-# - AVC 日志欺骗：旧版有 avc_audit_post_callback() 钩子；当前 SUSFS 独立实现未接通。
-# - 符号隐藏：旧版在链接构建阶段过滤；当前在 /proc/kallsyms 输出阶段过滤。
-# - Kstat：旧版处理 newfstat/fstat64 返回路径；当前适配 5.4 的 vfs_statx_fd() 路径。
-# - 其余对应功能保留，具体调用位置按 Linux 5.4 接口适配。
+# 与 Linux 5.10 Android 12 SUSFS 适配基线的差异
+# [01] Cmdline/Bootconfig：5.10 通过 fs/proc/bootconfig.c 接入实际输出；当前 5.4 补丁只有设置接口，未接入读取出口。
+# [02] AVC 日志欺骗：5.10 在 security/selinux/avc.c 接入 avc_audit_post_callback()；当前 5.4 SUSFS 实现未接通，SukiSU 内置 Kprobe 是独立实现。
+# [03] 符号隐藏：5.10 在 scripts/kallsyms.c 和 scripts/link-vmlinux.sh 构建阶段过滤；当前 5.4 在 kernel/kallsyms.c 的 /proc/kallsyms 输出阶段过滤。
+# [04] Kstat：5.10 与当前 5.4 的 fstat 接入位置不同；5.4 使用 vfs_statx_fd() 的 VFS 后置处理适配。
+# [05] SELinux 状态处理：5.10 使用 security/selinux/status.c；当前 5.4 适配到 selinuxfs 和 ss/status.c 等对应路径。
+# [06] 其余路径、挂载、Kstat、Map、Open Redirect、uname、UID 过滤及 SELinux 相关功能按 Linux 5.4 接口适配；SukiSU builtin 钩子分布在配套补丁中。
 
 diff --git a/block/ioprio.c b/block/ioprio.c
 --- a/block/ioprio.c
