@@ -107,7 +107,7 @@ jobs:
             KCFLAGS="-Wno-unused-function"
             CROSS_COMPILE=aarch64-linux-gnu-
             CROSS_COMPILE_ARM32=arm-linux-gnueabi-
-            LOCALVERSION=-RONOVA-5.4
+            LOCALVERSION=-RONOVA
             O="$OUT"
           )
 
