@@ -3,7 +3,7 @@
 # SUSFS 来源：midori01/susfs4ksu，qgki-android11-5.4。
 # 补丁上下文：统一使用 -U3；按目标 Linux 5.4 源码重新适配。
 # 功能列表：
-# 1. SUSFS 基础接入：加入 SUSFS 核心实现、公共头文件、构建入口及内核符号处理。
+# 1. SUSFS 基础接入：加入 SUSFS 核心实现、公共头文件，并接入 KSU 的 drivers/Makefile 编译入口。
 # 2. 文件与路径隐藏：接入路径判断、目录项过滤、文件状态伪装及相关 proc 文件信息处理。
 # 3. 挂载与进程视图处理：适配 mount、namespace、superblock 及进程映射/文件描述符相关信息。
 # 4. UID 优先级过滤：在 ioprio、目录项及相关内核路径中接入 SUSFS priority UID filter。
@@ -12,7 +12,7 @@
 # 7. Seccomp 接口：提供 ksu_seccomp_allow_cache()，分别处理 native/compat action-cache，并提供配置关闭时的空实现。
 # 8. 其他内核兼容：接入 SUSFS 所需的内存、系统调用、挂载及内核构建适配。
 # 9. zRAM LZ4 压缩：为 ZRAM 选择 CRYPTO_LZ4，并将默认压缩算法从 lzo-rle 改为 lz4。
-# 修改时间：2026年12月9日 20:47:35（UTC+08:00）
+# 修改时间：2026年12月9日 21:07:21（UTC+08:00）
 
 diff --git a/block/ioprio.c b/block/ioprio.c
 --- a/block/ioprio.c
@@ -5458,11 +5458,20 @@ diff --git a/drivers/block/zram/Kconfig b/drivers/block/zram/Kconfig
  	  Creates virtual block devices called /dev/zramX (X = 0, 1, ...).
  	  Pages written to these disks are compressed and stored in memory
 
+diff --git a/drivers/Makefile b/drivers/Makefile
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -186,3 +186,5 @@
+ obj-$(CONFIG_GNSS)		+= gnss/
+ obj-$(CONFIG_INTERCONNECT)	+= interconnect/
+ obj-$(CONFIG_COUNTER)		+= counter/
++
++obj-$(CONFIG_KSU) += kernelsu/
+
 diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
 --- a/drivers/block/zram/zram_drv.c
 +++ b/drivers/block/zram/zram_drv.c
-@@ -41,7 +41,7 @@ static DEFINE_IDR(zram_index_idr);
- static DEFINE_IDR(zram_index_idr);
+@@ -44,7 +44,7 @@
  static DEFINE_MUTEX(zram_index_mutex);
  
  static int zram_major;
@@ -5470,3 +5479,4 @@ diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
 +static const char *default_compressor = "lz4";
  
  /* Module params (documentation at end) */
+ static unsigned int num_devices = 1;
