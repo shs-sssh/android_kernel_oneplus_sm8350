@@ -52,7 +52,7 @@ jobs:
           path: kernel_source
           fetch-depth: 1
 
-      - name: Zero-fuzz preflight for full kernel and d8aafb SukiSU patches
+      - name: Zero-fuzz preflight for full kernel and Codeberg SukiSU d8aafb patches
         run: |
           set -euo pipefail
           cd kernel_source
@@ -62,7 +62,7 @@ jobs:
           KSU="$PWD/KernelSU"
           git init -q "$KSU"
           git -C "$KSU" fetch --quiet --depth=1 \
-            https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git \
+            https://codeberg.org/ShirkNeko/SukiSU.git \
             d8aafb76eeef070dad2dc39161ddf922545fce90
           git -C "$KSU" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$KSU" rev-parse HEAD)" = "d8aafb76eeef070dad2dc39161ddf922545fce90"
