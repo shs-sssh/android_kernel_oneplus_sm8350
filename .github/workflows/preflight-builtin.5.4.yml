@@ -1,0 +1,144 @@
+name: preflight-builtin-5.4.yml
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - lineage-24.0
+    paths:
+      - 'lemonadep.kernel.5.4.patch'
+      - 'lemonadep.sukisu.5.4.patch'
+      - '.github/workflows/lemonadep.builtin.5.4.yml'
+      - '.github/workflows/preflight-builtin.5.4.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: builtin-preflight-5.4-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    name: Check Linux 5.4 builtin patches and workflow
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # 1. 签出补丁仓库
+      - name: "1. Checkout Patch Repository"
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      # 2. 拉取目标 Linux 5.4 内核源码
+      - name: "2. Checkout Linux 5.4 Kernel Source"
+        uses: actions/checkout@v5
+        with:
+          repository: LineageOS/android_kernel_oneplus_sm8350
+          ref: lineage-24.0
+          path: kernel_source
+          fetch-depth: 1
+
+      # 3. 按主工作流顺序预检并应用 Linux 5.4 内核补丁
+      - name: "3. Apply Linux 5.4 kernel patch"
+        run: |
+          set -euo pipefail
+          PATCH="$GITHUB_WORKSPACE/lemonadep.kernel.5.4.patch"
+          cd "$GITHUB_WORKSPACE/kernel_source"
+          patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
+          patch --batch --forward --fuzz=0 -p1 < "$PATCH"
+
+      # 4. 从 Codeberg 拉取主工作流锁定的 SukiSU d8aafb 源码
+      - name: "4. Checkout SukiSU d8aafb from Codeberg"
+        run: |
+          set -euo pipefail
+          EXPECTED=d8aafb76eeef070dad2dc39161ddf922545fce90
+          KSU="$GITHUB_WORKSPACE/kernel_source/KernelSU"
+          git init -q "$KSU"
+          PRIMARY_URL="https://codeberg.org/ShirkNeko/SukiSU.git"
+          FALLBACK_URL="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
+          if ! git -C "$KSU" fetch --quiet --depth=1 "$PRIMARY_URL" "$EXPECTED"; then
+            echo "::warning::Codeberg fetch failed; falling back to the legacy SukiSU repository."
+            git -C "$KSU" fetch --quiet --depth=1 "$FALLBACK_URL" "$EXPECTED"
+          fi
+          git -C "$KSU" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$KSU" rev-parse HEAD)" = "$EXPECTED"
+
+      # 5. 预检并应用 SukiSU Linux 5.4 补丁，随后接入 Kbuild
+      - name: "5. Apply SukiSU Linux 5.4 patch and integrate Kbuild"
+        run: |
+          set -euo pipefail
+          KERNEL="$GITHUB_WORKSPACE/kernel_source"
+          KSU="$KERNEL/KernelSU"
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.patch"
+          cd "$KSU"
+          patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
+          patch --batch --forward --fuzz=0 -p1 < "$PATCH"
+          cd "$KERNEL"
+          ln -s ../KernelSU/kernel drivers/kernelsu
+          sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          grep -Fq 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+
+      # 6. 检查 SukiSU / Linux 5.4 接口和 observer 适配
+      - name: "6. Check SukiSU Linux 5.4 interfaces"
+        run: |
+          set -euo pipefail
+          KERNEL="$GITHUB_WORKSPACE/kernel_source"
+          KSU="$KERNEL/KernelSU"
+
+          # SukiSU setuid hook 与 5.4 seccomp action-cache helper 必须连通。
+          grep -Fq 'ksu_seccomp_allow_cache(filter, KSU_COMPAT_NR_REBOOT, true)' "$KSU/kernel/hook/setuid_hook.c"
+          grep -Fq 'ksu_seccomp_allow_cache(filter, __NR_reboot, false)' "$KSU/kernel/hook/setuid_hook.c"
+          grep -Fq 'extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat);' "$KERNEL/include/linux/seccomp.h"
+          grep -Fq 'void ksu_seccomp_allow_cache(struct seccomp_filter *sfilter, int syscall_nr,' "$KERNEL/kernel/seccomp.c"
+          grep -Fq 'SECCOMP_ARCH_COMPAT_NR' "$KERNEL/kernel/seccomp.c"
+          grep -Fq 'SECCOMP_ARCH_NATIVE_NR' "$KERNEL/kernel/seccomp.c"
+
+          # 5.4 packages.list 观察器应继续走 inode_rename 快慢路径，不混入 5.10 fsnotify/task_work。
+          grep -Fq 'ksu_rename_observer_slow' "$KSU/kernel/manager/pkg_observer.c"
+          grep -Fq 'susfs_parse_priority_app_strings();' "$KSU/kernel/manager/pkg_observer.c"
+          if grep -Eq 'fsnotify_alloc_group|task_work_add|handle_inode_event' "$KSU/kernel/manager/pkg_observer.c"; then
+            echo "检测到 5.10 fsnotify/task_work observer，不符合此 5.4 适配。"
+            exit 1
+          fi
+
+          # 确认两个新补丁文件没有误引用旧版文件名。
+          ! grep -Fq 'lemonadep.kernel.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.yml"
+          ! grep -Fq 'lemonadep.sukisu.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.yml"
+          echo "SukiSU / Linux 5.4 接口及 observer 检查通过。"
+
+      # 7. 检查 AK3 打包和上传流程
+      - name: "7. Check AnyKernel3 packaging and upload"
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.yml" <<'PY'
+          from pathlib import Path
+          import sys
+
+          workflow = Path(sys.argv[1]).read_text()
+          required = [
+              "lemonadep.kernel.5.4.patch",
+              "lemonadep.sukisu.5.4.patch",
+              "git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3",
+              "git -C AnyKernel3 checkout --detach 60340c301ced9c923e02f05f1dd435c2f84d63c4",
+              'cp "${GITHUB_WORKSPACE}/out/arch/arm64/boot/Image" AnyKernel3/Image',
+              'zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-d8aafb.zip"',
+              "uses: actions/upload-artifact@v7",
+              "name: SukiSU-SUSFS-Image-5.4",
+              "path: SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-d8aafb.zip",
+          ]
+          positions = [workflow.find(item) for item in required]
+          missing = [item for item, pos in zip(required, positions) if pos < 0]
+          if missing:
+              raise SystemExit("Linux 5.4 workflow 内容缺失：" + ", ".join(missing))
+          if positions != sorted(positions):
+              raise SystemExit("Linux 5.4 workflow 步骤顺序错误")
+          print("Linux 5.4 AK3 打包和上传流程检查通过")
+          PY
+
+      # 8. 预检结果
+      - name: "8. Preflight Result"
+        run: echo "Linux 5.4 内核补丁、SukiSU 补丁、接口及主工作流检查通过。"
