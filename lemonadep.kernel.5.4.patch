@@ -1,14 +1,17 @@
-# SUSFS 5.4 QGKI integration for OnePlus 9 Pro (lemonadep)
-# Base: LineageOS/android_kernel_oneplus_sm8350 @ lineage-24.0.
-# Source: midori01/susfs4ksu @ qgki-android11-5.4.
-# Applied to target source files and regenerated with -U3.
-# No code hunks from the previous lemonadep kernel patch are reused.
-# All changed source files in this patch were regenerated against the target base.
-# [SukiSU 5.4 inline hooks / syscall ABI]
-# - Linux 5.4 faccessat/stat syscalls carry __user path pointers; connect SukiSU user-pointer handlers in do_faccessat() and vfs_statx(), not through 5.10-style struct filename hooks.
-# - Wire execveat handling through do_execveat_common(); the post-exec callback receives no filename pointer because __do_execve_file() releases it before returning.
-# [SECCOMP / SukiSU interface]
-# - SukiSU 5.4 setuid hook uses ksu_seccomp_allow_cache(filter, syscall_nr, compat); expose a bounded helper over the target 5.4 seccomp_filter action-cache, updating the native or compat bitmap with set_bit().
+# Linux 5.4 QGKI 内核补丁：SUSFS + SukiSU builtin（OnePlus 9 Pro / lemonadep）
+# 目标源码：LineageOS/android_kernel_oneplus_sm8350，分支 lineage-24.0。
+# SUSFS 来源：midori01/susfs4ksu，qgki-android11-5.4。
+# 补丁上下文：统一使用 -U3；按目标 Linux 5.4 源码重新适配。
+# 功能列表：
+# 1. SUSFS 基础接入：加入 SUSFS 核心实现、公共头文件、构建入口及内核符号处理。
+# 2. 文件与路径隐藏：接入路径判断、目录项过滤、文件状态伪装及相关 proc 文件信息处理。
+# 3. 挂载与进程视图处理：适配 mount、namespace、superblock 及进程映射/文件描述符相关信息。
+# 4. UID 优先级过滤：在 ioprio、目录项及相关内核路径中接入 SUSFS priority UID filter。
+# 5. 内核信息伪装：适配 uname、stat/statfs、kallsyms、cmdline 等相关信息处理。
+# 6. SukiSU 5.4 SU 兼容接口：在 do_faccessat()、vfs_statx() 使用 Linux 5.4 的 __user 路径接口，在 do_execveat_common() 接入 execveat 前后处理。
+# 7. Seccomp 接口：提供 ksu_seccomp_allow_cache()，分别处理 native/compat action-cache，并提供配置关闭时的空实现。
+# 8. 其他内核兼容：接入 SUSFS 所需的内存、系统调用、挂载及内核构建适配。
+# 修改时间：2026年12月9日 20:38:06（UTC+08:00）
 
 diff --git a/block/ioprio.c b/block/ioprio.c
 --- a/block/ioprio.c
