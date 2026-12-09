@@ -283,16 +283,13 @@ diff --git a/kernel/feature/sucompat.c b/kernel/feature/sucompat.c
  	return;
 
 diff --git a/kernel/manager/pkg_observer.c b/kernel/manager/pkg_observer.c
-index 679fe9d3e0e9682961aa04c17772843040f0ca49..06ab5a49e0a66d06b9a8836e1ad53bc04928c709 100644
+index 679fe9d3e0e9682961aa04c17772843040f0ca49..748585f0f568f2b99f27aae0d0c23a78e607eaa9 100644
 --- a/kernel/manager/pkg_observer.c
 +++ b/kernel/manager/pkg_observer.c
-@@ -24,3 +24,37 @@
+@@ -23,6 +23,36 @@
+ 
  static void *system_dir_inode_ptr = nullptr;
  
-+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 8, 0) && !defined(TWA_RESUME)
-+#define TWA_RESUME true
-+#endif
-+
 +#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
 +static void ksu_priority_uid_filter_refresh_tw_func(struct callback_head *cb)
 +{
@@ -314,7 +311,7 @@ index 679fe9d3e0e9682961aa04c17772843040f0ca49..06ab5a49e0a66d06b9a8836e1ad53bc0
 +		goto skipped;
 +
 +	cb->func = ksu_priority_uid_filter_refresh_tw_func;
-+	if (!task_work_add(current, cb, TWA_RESUME))
++	if (!task_work_add(current, cb, true))
 +		return;
 +
 +	kfree(cb);
@@ -324,7 +321,9 @@ index 679fe9d3e0e9682961aa04c17772843040f0ca49..06ab5a49e0a66d06b9a8836e1ad53bc0
 +#endif
 +
  static noinline void ksu_grab_data_system_inode()
-@@ -54,10 +88,10 @@
+ {
+ 	struct path path;
+@@ -54,8 +84,8 @@
  	pr_info("renameat: %s -> %s, new path: %s\n", old_dentry->d_iname, new_dentry->d_iname, buf);
  	track_throne(false);
  #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
@@ -335,9 +334,8 @@ index 679fe9d3e0e9682961aa04c17772843040f0ca49..06ab5a49e0a66d06b9a8836e1ad53bc0
  #endif
  #if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
  	// Renew the sus path uid bitmap filter after packages.list changed
- 	susfs_parse_sus_path_app_strings();
- #endif // CONFIG_KSU_SUSFS_SUS_PATH && CMD_SUSFS_SET_SUS_PATH_UID_FILTER
-@@ -111,6 +145,10 @@
+@@ -110,6 +140,10 @@
+ 
  	pr_info("renameat: %s -> %s, /data/system d_inode: 0x%lx \n", old_dentry->d_iname, new_dentry->d_iname, system_dir_inode_ptr);
  	track_throne(false);
 +#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
@@ -347,7 +345,6 @@ index 679fe9d3e0e9682961aa04c17772843040f0ca49..06ab5a49e0a66d06b9a8836e1ad53bc0
  #if defined(CONFIG_KSU_SUSFS_SUS_PATH) 
  	// Renew the sus path uid bitmap filter after packages.list changed
  	susfs_parse_sus_path_app_strings();
- #endif // CONFIG_KSU_SUSFS_SUS_PATH
 diff --git a/kernel/policy/app_profile.c b/kernel/policy/app_profile.c
 --- a/kernel/policy/app_profile.c
 +++ b/kernel/policy/app_profile.c
@@ -594,4 +591,4 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
 +		set_thread_flag(TIF_KSU_MANAGED);
  		return 0;
  	}
-
+ 
