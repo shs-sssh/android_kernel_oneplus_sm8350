@@ -5279,32 +5279,36 @@ index 51681a170d2e18110cc6c3aa259205859a9a46cc..000000000000 100644
 diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
 --- a/include/linux/seccomp.h
 +++ b/include/linux/seccomp.h
-@@ -84,4 +84,5 @@
+@@ -85,6 +85,7 @@
  #ifdef CONFIG_SECCOMP_FILTER
  extern void seccomp_filter_release(struct task_struct *tsk);
  extern void get_seccomp_filter(struct task_struct *tsk);
 +extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat);
  #else  /* CONFIG_SECCOMP_FILTER */
-@@ -92,5 +93,9 @@
- static inline void get_seccomp_filter(struct task_struct *tsk)
+ static inline void seccomp_filter_release(struct task_struct *tsk)
+ {
+
+diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
+--- a/include/linux/seccomp.h
++++ b/include/linux/seccomp.h
+@@ -94,6 +94,9 @@
  {
  	return;
  }
-+static inline void ksu_seccomp_allow_cache(struct seccomp_filter *, int, bool)
++static inline void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat)
 +{
 +}
  #endif /* CONFIG_SECCOMP_FILTER */
  
  #if defined(CONFIG_SECCOMP_FILTER) && defined(CONFIG_CHECKPOINT_RESTORE)
+
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -347,6 +347,28 @@
- 	WARN_ON_ONCE(true);
+@@ -348,6 +348,30 @@
  	return false;
  }
  #endif /* SECCOMP_ARCH_NATIVE */
- 
 +/*
 + * Allow a syscall in this filter's action cache for the selected ABI.
 + * The cache is shared by every task attached to the same seccomp_filter.
@@ -5329,6 +5333,6 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +		set_bit(syscall_nr, sfilter->cache.allow_native);
 +#endif
 +}
-+
+ 
  /**
   * seccomp_run_filters - evaluates all seccomp filters against @sd
