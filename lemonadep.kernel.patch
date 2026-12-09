@@ -516,7 +516,7 @@ diff --git a/fs/namei.c b/fs/namei.c
  			if (IS_ERR(dentry))
  				return PTR_ERR(dentry);
  		}
-@@ -3346,6 +3493,16 @@
+@@ -3346,6 +3493,17 @@
  	}
  
  	if (dir_inode->i_op->atomic_open) {
