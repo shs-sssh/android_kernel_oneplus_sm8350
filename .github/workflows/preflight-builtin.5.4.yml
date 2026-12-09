@@ -130,6 +130,21 @@ jobs:
             exit 1
           fi
 
+          # SukiSU Manager 的「隐藏 SELinux 修改」在 CONFIG_KSU_SUSFS 路径下必须接通 5.4 SELinux 内核层。
+          grep -Fq 'bool ksu_selinux_hide_running __read_mostly = false;' "$KSU/kernel/feature/selinux_hide.c"
+          grep -Fq 'DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);' "$KSU/kernel/feature/selinux_hide.c"
+          grep -Fq 'extern struct page *fake_status;' "$KERNEL/security/selinux/selinuxfs.c"
+          grep -Fq 'extern struct static_key_false fake_status_initialize_key;' "$KERNEL/security/selinux/selinuxfs.c"
+          grep -Fq 'extern bool ksu_selinux_hide_running __read_mostly;' "$KERNEL/security/selinux/selinuxfs.c"
+          grep -Fq 'initialize_fake_status();' "$KERNEL/security/selinux/selinuxfs.c"
+          grep -Fq 'susfs_sel_write_context' "$KERNEL/security/selinux/selinuxfs.c"
+          grep -Fq 'susfs_sel_write_access' "$KERNEL/security/selinux/selinuxfs.c"
+          grep -Fq 'susfs_security_context_to_sid_core' "$KERNEL/security/selinux/ss/services.c"
+          grep -Fq 'susfs_security_compute_av_user' "$KERNEL/security/selinux/ss/services.c"
+          grep -Fq 'susfs_is_current_ksu_domain()' "$KERNEL/security/selinux/ss/status.c"
+          grep -Fq 'handle_selinux_setprocattr' "$KERNEL/security/selinux/hooks.c"
+          ! grep -Fq 'extern bool ksu_selinux_hide_enabled' "$KERNEL/security/selinux/selinuxfs.c"
+
           # 确认两个新补丁文件没有误引用旧版文件名。
           ! grep -Fq 'lemonadep.kernel.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.yml"
           ! grep -Fq 'lemonadep.sukisu.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.yml"
