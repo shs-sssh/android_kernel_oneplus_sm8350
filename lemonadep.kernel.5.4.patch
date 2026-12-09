@@ -5393,7 +5393,7 @@ diff --git a/fs/open.c b/fs/open.c
 diff --git a/fs/exec.c b/fs/exec.c
 --- a/fs/exec.c
 +++ b/fs/exec.c
-@@ -65,12 +65,24 @@
+@@ -65,12 +65,30 @@
  #include <linux/vmalloc.h>
  
  #include <linux/uaccess.h>
@@ -5413,35 +5413,75 @@ diff --git a/fs/exec.c b/fs/exec.c
 +extern int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr,
 +						     void *argv, void *envp,
 +						     int *flags, int *retval);
++struct user_arg_ptr;
++extern int ksu_setup_preinit_file(struct filename **filename_ptr,
++				  struct user_arg_ptr *argv_user);
++extern int ksu_preinit_handle_post_execveat(int *fd, struct filename **filename_ptr,
++					   void *argv_user, void *envp_user,
++					   int *flags, int *retval, int *preinit_fd);
 +#endif
 +
  #include <trace/events/sched.h>
  
  int suid_dumpable = 0;
-@@ -1912,7 +1924,27 @@
+@@ -1912,7 +1930,61 @@
  			      struct user_arg_ptr envp,
  			      int flags)
  {
 -	return __do_execve_file(fd, filename, argv, envp, flags, NULL);
 +	int retval;
 +#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++	bool ksu_no_su = susfs_is_current_proc_no_su();
 +	int ksu_sucompat_ret = -EINVAL;
++	bool is_ksu_preinit_session = false;
++	int preinit_fd = 0;
++	struct filename *preinit_filename = NULL;
 +
-+	if (!IS_ERR_OR_NULL(filename) &&
-+	    !susfs_is_current_proc_no_su() &&
-+	    ksu_su_compat_is_enabled())
++	if (!ksu_no_su && !IS_ERR_OR_NULL(filename) && ksu_su_compat_is_enabled())
 +		ksu_sucompat_ret = ksu_handle_execveat(&fd, &filename, &argv,
 +						       &envp, &flags);
++
++	if (!ksu_no_su && current->pid == 1 && ksu_sucompat_ret != 0 &&
++	    !IS_ERR_OR_NULL(filename) &&
++	    (fd == AT_FDCWD || !(flags & AT_EMPTY_PATH))) {
++		preinit_fd = ksu_setup_preinit_file(&filename, &argv);
++		if (preinit_fd > 0) {
++			/* __do_execve_file() consumes filename; retain a post-hook copy. */
++			preinit_filename = getname_kernel(filename->name);
++			if (IS_ERR(preinit_filename)) {
++				retval = PTR_ERR(preinit_filename);
++				preinit_filename = NULL;
++				(void)ksu_preinit_handle_post_execveat(&fd, &filename,
++								      &argv, &envp, &flags,
++								      &retval, &preinit_fd);
++				preinit_fd = 0;
++			} else {
++				is_ksu_preinit_session = true;
++			}
++		}
++	}
 +#endif
++
 +	retval = __do_execve_file(fd, filename, argv, envp, flags, NULL);
++
 +#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
-+	/*
-+	 * __do_execve_file() consumes filename before returning. The pinned
-+	 * SukiSU post-hook only uses retval, so do not pass the freed filename.
-+	 */
 +	if (ksu_sucompat_ret == 0)
 +		(void)ksu_handle_post_execveat_sucompat(&fd, NULL, &argv, &envp,
-+							&flags, &retval);
++						       &flags, &retval);
++
++	if (is_ksu_preinit_session) {
++		if (ksu_preinit_handle_post_execveat(&fd, &preinit_filename,
++						     &argv, &envp, &flags,
++						     &retval, &preinit_fd)) {
++			/* Runner failed: INIT_PATH restored and temporary FD closed. */
++			retval = __do_execve_file(fd, preinit_filename, argv, envp,
++						  flags, NULL);
++			preinit_filename = NULL;
++		} else {
++			putname(preinit_filename);
++			preinit_filename = NULL;
++		}
++	}
 +#endif
 +	return retval;
  }
