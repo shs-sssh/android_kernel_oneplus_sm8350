@@ -5237,22 +5237,18 @@ diff --git a/kernel/sys.c b/kernel/sys.c
  			user = find_user(uid);
  			if (!user)
  				goto out_unlock;	/* No processes for this user */
-@@ -629,10 +644,14 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
- 	struct user_namespace *ns = current_user_ns();
- 	const struct cred *old;
- 	struct cred *new;
- 	int retval;
- 	kuid_t kruid, keuid, ksuid;
+@@ -630,6 +645,10 @@ long __sys_setresuid(uid_t ruid, uid_t euid, uid_t suid)
+ 		int retval;
+ 		kuid_t kruid, keuid, ksuid;
  
 +#ifdef CONFIG_KSU_SUSFS
-+	(void)ksu_handle_setresuid(ruid, euid, suid);
++		(void)ksu_handle_setresuid(ruid, euid, suid);
 +#endif
 +
- 	kruid = make_kuid(ns, ruid);
- 	keuid = make_kuid(ns, euid);
- 	ksuid = make_kuid(ns, suid);
- 
-@@ -1240,12 +1259,20 @@
+ 		kruid = make_kuid(ns, ruid);
+ 		keuid = make_kuid(ns, euid);
+ 		ksuid = make_kuid(ns, suid);
+@@ -1240,12 +1255,20 @@
  	return ret;
  }
  
@@ -5273,10 +5269,6 @@ diff --git a/kernel/sys.c b/kernel/sys.c
  	up_read(&uts_sem);
  	if (copy_to_user(name, &tmp, sizeof(tmp)))
  		return -EFAULT;
-
-
-
-
 diff --git a/mm/memory.c b/mm/memory.c
 --- a/mm/memory.c
 +++ b/mm/memory.c
@@ -5552,7 +5544,7 @@ diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
 diff --git a/fs/read_write.c b/fs/read_write.c
 --- a/fs/read_write.c
 +++ b/fs/read_write.c
-@@ -25,4 +25,10 @@
+@@ -25,6 +25,12 @@
  #include <linux/uaccess.h>
  #include <asm/unistd.h>
  
@@ -5563,7 +5555,9 @@ diff --git a/fs/read_write.c b/fs/read_write.c
 +#endif
 +
  const struct file_operations generic_ro_fops = {
-@@ -594,5 +600,9 @@
+ 	.llseek		= generic_file_llseek,
+ 	.read_iter	= generic_file_read_iter,
+@@ -594,6 +600,10 @@
  
  SYSCALL_DEFINE3(read, unsigned int, fd, char __user *, buf, size_t, count)
  {
@@ -5573,7 +5567,6 @@ diff --git a/fs/read_write.c b/fs/read_write.c
 +#endif
  	return ksys_read(fd, buf, count);
  }
-
 diff --git a/drivers/input/input.c b/drivers/input/input.c
 index 45fdb9bdf08d42c9a6efda70e9422a16a2d1c1a3..520002f1e73beafd4bd902b988a6a60e8dd44d7f 100644
 --- a/drivers/input/input.c
