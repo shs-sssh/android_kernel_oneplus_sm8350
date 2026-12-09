@@ -45,12 +45,12 @@ jobs:
           cd kernel_source
           patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.kernel.patch"
 
-      # 6. 接入 SukiSU d8aafb
-      - name: "6. Integrate SukiSU d8aafb"
+      # 6. 从 Codeberg 接入 SukiSU d8aafb
+      - name: "6. Integrate SukiSU d8aafb from Codeberg"
         run: |
           KSU="${GITHUB_WORKSPACE}/kernel_source/KernelSU"
           git init "$KSU"
-          git -C "$KSU" fetch --depth=1 https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git d8aafb76eeef070dad2dc39161ddf922545fce90
+          git -C "$KSU" fetch --depth=1 https://codeberg.org/ShirkNeko/SukiSU.git d8aafb76eeef070dad2dc39161ddf922545fce90
           git -C "$KSU" checkout --detach FETCH_HEAD
           cd "$KSU"
           patch -p1 --fuzz=0 < "${GITHUB_WORKSPACE}/lemonadep.sukisu.patch"
