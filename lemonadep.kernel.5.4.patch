@@ -50,9 +50,11 @@
 # - 包名到 UID 的解析和刷新由 SUSFS 核心及配套 SukiSU package observer 协作完成。
 #
 # [AVC 日志欺骗]
-# - SUSFS 核心保留 AVC 日志欺骗的设置命令和状态开关，并提供 SELinux 权限判断相关辅助逻辑；
-#   但本补丁没有将该状态接入 avc_audit_post_callback()，因此实际 AVC denial 日志中的
-#   su tcontext 不会在这里被替换为 kernel。
+# - SUSFS 自身的 AVC 日志欺骗命令和状态开关在当前 5.4 补丁中没有接入
+#   security/selinux/avc.c 的 avc_audit_post_callback()，因此 SUSFS 这一条独立实现未接通。
+# - 配套 SukiSU Manager“设置”页的“AVC 日志伪装”是独立的 KSU_FEATURE_AVC_SPOOF；
+#   通过 slow_avc_audit 的 Kprobe 替换 su/ksu 的审计目标 SID，达到相同的日志上下文隐藏目的。
+#   该 SukiSU 内置实现可用时，无需再移植 SUSFS 的重复 AVC 日志钩子；内置实现依赖 CONFIG_KPROBES。
 #
 # [隐藏 SELinux 修改]
 # - 接入 SukiSU 的 SELinux hide 状态：对 SELinux status 页、selinuxfs 状态读取及相关策略操作
