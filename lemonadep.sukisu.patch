@@ -8,7 +8,7 @@
 # 本补丁功能：
 # 1. 管理器 APK 识别：遍历安装目录时准确跳过 "." 和 ".."，识别 base.apk，并兼容 DT_UNKNOWN 等目录项类型，避免漏检管理器。
 # 2. SU 兼容路径重定向：提供内核侧 sucompat 状态查询及 Linux 5.4 faccessat/newfstatat 路径处理，将 SU 路径按规则重定向至 shell 或 ksud，并对相关状态提示进行单次输出。
-# 3. 优先级 UID 过滤：在 packages.list rename 观察路径中按上游方式触发 UID 列表重新解析。
+# 3. 优先级 UID 过滤刷新接入：沿用 5.4 上游 LSM inode_rename observer；慢速路径保留 SukiSU 基线已有的直接刷新，快速路径补入同样的直接刷新，两条路径均在 track_throne(false) 后调用 susfs_parse_priority_app_strings()。
 # 4. SELinux 权限快照：在 KSU 修改策略规则前，按源类型、目标类型和对象类别保存原始 allow 权限位图，供 SUSFS 进行权限判断及 AVC 日志伪装规避。
 # 5. KSU FD supercall：记录 FD 安装、释放及请求处理状态，并校验非 root 请求仅由管理器 UID 发起。
 # 6. Seccomp：按 native/compat ABI 将 reboot syscall 加入对应 seccomp_filter 的 action-cache，并设置 SukiSU 原有 TIF_KSU_MANAGED 标记；缓存属于 filter，共享该 filter 的任务共享缓存命中，不做 task 级授权隔离。
@@ -17,6 +17,9 @@
 # 9. ksud 文件读取权限：在 root profile 的 effective capability 集合中启用 CAP_DAC_READ_SEARCH，同时保持 permitted 和 inheritable 集合不变。
 #
 # 适配基线：本补丁适用于 SukiSU d8aafb76eeef070dad2dc39161ddf922545fce90 固定提交及对应源码布局。
+# [PRIORITY_UID_FILTER / refresh timing]
+# - SukiSU 基线的 ksu_rename_observer_slow() 已直接调用解析函数；本补丁补齐快速路径调用，使最终快速/慢速路径与 midori01/KernelSU 的 qgki-android11-5.4 observer 一致。5.10 v2.4.0 使用 fsnotify/task_work 刷新入口，属于不同观察器架构，本补丁不混用。
+# - 5.4 的 inode_rename LSM hook 在原始 inode_rename_fn 执行前调用 observer；因此这是与 5.4 上游一致的触发时序，不保证解析线程读取到 rename 完成后的 packages.list。susfs_parse_priority_app_strings() 的运行中 atomic 门控也可能忽略重复刷新请求；这两点均保留上游行为，未在此补丁另行修改。
 
 diff --git a/kernel/extension/dynamic_sig_fallback.c b/kernel/extension/dynamic_sig_fallback.c
 index 50f3c4a8005036acebd0068d7b163a5df9c43b27..5f53197a14477c8bb1083cbd22726682e230d4c0 100644
