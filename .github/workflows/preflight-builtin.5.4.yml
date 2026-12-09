@@ -93,6 +93,9 @@ jobs:
           grep -Fq 'select CRYPTO_LZ4' "$KERNEL/drivers/block/zram/Kconfig"
           grep -Fq 'static const char *default_compressor = "lz4";' "$KERNEL/drivers/block/zram/zram_drv.c"
 
+          # 确认 drivers/Makefile 真正编译 KernelSU；只有 Kconfig source 和目录软链接还不够。
+          grep -Fq 'obj-$(CONFIG_KSU) += kernelsu/' "$KERNEL/drivers/Makefile"
+
           # SukiSU setuid hook 与 5.4 seccomp action-cache helper 必须连通。
           grep -Fq 'ksu_seccomp_allow_cache(filter, KSU_COMPAT_NR_REBOOT, true)' "$KSU/kernel/hook/setuid_hook.c"
           grep -Fq 'ksu_seccomp_allow_cache(filter, __NR_reboot, false)' "$KSU/kernel/hook/setuid_hook.c"
