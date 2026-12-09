@@ -1,4 +1,4 @@
-# 更新时间：2026-12-09（新加坡时间）
+# 修改时间：2026年12月9日 20:38:06（UTC+08:00）
 # 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ SukiSU builtin 补丁（5.4 上游适配）
 # SukiSU 基线：d8aafb76eeef070dad2dc39161ddf922545fce90。
 # 用途：应用到上述固定 SukiSU 源码树；与 lemonadep.kernel.5.4.patch 配套使用。
