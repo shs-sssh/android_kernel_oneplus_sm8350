@@ -4,6 +4,8 @@
 # Applied to target source files and regenerated with -U3.
 # No code hunks from the previous lemonadep kernel patch are reused.
 # All changed source files in this patch were regenerated against the target base.
+# [SECCOMP / SukiSU interface]
+# - SukiSU 5.4 setuid hook uses ksu_seccomp_allow_cache(filter, syscall_nr, compat); expose a bounded helper over the target 5.4 seccomp_filter action-cache, updating the native or compat bitmap with set_bit().
 
 diff --git a/block/ioprio.c b/block/ioprio.c
 index d70980d85c551cc72a01a78f1c60547dd6266280..000000000000 100644
@@ -5273,3 +5275,60 @@ index 51681a170d2e18110cc6c3aa259205859a9a46cc..000000000000 100644
  		ret = get_user_pages_remote(tsk, mm, addr, 1,
  				gup_flags, &page, &vma, NULL);
  		if (ret <= 0) {
+
+diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
+--- a/include/linux/seccomp.h
++++ b/include/linux/seccomp.h
+@@ -84,4 +84,5 @@
+ #ifdef CONFIG_SECCOMP_FILTER
+ extern void seccomp_filter_release(struct task_struct *tsk);
+ extern void get_seccomp_filter(struct task_struct *tsk);
++extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat);
+ #else  /* CONFIG_SECCOMP_FILTER */
+@@ -92,5 +93,9 @@
+ static inline void get_seccomp_filter(struct task_struct *tsk)
+ {
+ 	return;
+ }
++static inline void ksu_seccomp_allow_cache(struct seccomp_filter *, int, bool)
++{
++}
+ #endif /* CONFIG_SECCOMP_FILTER */
+ 
+ #if defined(CONFIG_SECCOMP_FILTER) && defined(CONFIG_CHECKPOINT_RESTORE)
+diff --git a/kernel/seccomp.c b/kernel/seccomp.c
+--- a/kernel/seccomp.c
++++ b/kernel/seccomp.c
+@@ -347,6 +347,28 @@
+ 	WARN_ON_ONCE(true);
+ 	return false;
+ }
+ #endif /* SECCOMP_ARCH_NATIVE */
+ 
++/*
++ * Allow a syscall in this filter's action cache for the selected ABI.
++ * The cache is shared by every task attached to the same seccomp_filter.
++ */
++void ksu_seccomp_allow_cache(struct seccomp_filter *sfilter, int syscall_nr,
++			     bool compat)
++{
++#ifdef SECCOMP_ARCH_NATIVE
++	if (!sfilter || syscall_nr < 0)
++		return;
++#ifdef SECCOMP_ARCH_COMPAT
++	if (compat) {
++		if (syscall_nr < SECCOMP_ARCH_COMPAT_NR)
++			set_bit(syscall_nr, sfilter->cache.allow_compat);
++		return;
++	}
++#else
++	if (compat)
++		return;
++#endif
++	if (syscall_nr < SECCOMP_ARCH_NATIVE_NR)
++		set_bit(syscall_nr, sfilter->cache.allow_native);
++#endif
++}
++
+ /**
+  * seccomp_run_filters - evaluates all seccomp filters against @sd
