@@ -5298,10 +5298,10 @@ index 51681a170d2e18110cc6c3aa259205859a9a46cc..000000000000 100644
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -351,6 +351,33 @@
+@@ -349,6 +349,34 @@
+ }
+ #endif /* SECCOMP_ARCH_NATIVE */
  
- /**
-  * seccomp_run_filters - evaluates all seccomp filters against @sd
 +#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
 +/*
 + * Allow a syscall in this filter's action cache for the selected ABI.
@@ -5329,9 +5329,10 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +}
 +#endif
 +
++
+ /**
+  * seccomp_run_filters - evaluates all seccomp filters against @sd
   * @sd: optional seccomp data to be passed to filters
-  * @match: stores struct seccomp_filter that resulted in the return value,
-  *         unless filter returned SECCOMP_RET_ALLOW, in which case it will
 
 diff --git a/fs/open.c b/fs/open.c
 --- a/fs/open.c
@@ -5357,19 +5358,19 @@ diff --git a/fs/open.c b/fs/open.c
  int do_truncate(struct dentry *dentry, loff_t length, unsigned int time_attrs,
  	struct file *filp)
  {
-@@ -121,6 +132,13 @@
- long do_sys_truncate(const char __user *pathname, loff_t length)
- {
+@@ -354,6 +365,13 @@
+ 	int res;
  	unsigned int lookup_flags = LOOKUP_FOLLOW;
-+
+ 
 +#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
 +	if (!susfs_is_current_proc_no_su() &&
 +	    ksu_su_compat_is_enabled() &&
 +	    __ksu_is_allow_uid_for_current(current_uid().val))
 +		ksu_handle_faccessat(&dfd, &filename, &mode, NULL);
 +#endif
- 	struct path path;
- 	int error;
++
+ 	if (mode & ~S_IRWXO)	/* where's F_OK, X_OK, W_OK, R_OK? */
+ 		return -EINVAL;
  
 
 diff --git a/fs/exec.c b/fs/exec.c
@@ -5400,7 +5401,7 @@ diff --git a/fs/exec.c b/fs/exec.c
  #include <trace/events/sched.h>
  
  int suid_dumpable = 0;
-@@ -1912,7 +1924,29 @@
+@@ -1912,7 +1924,27 @@
  			      struct user_arg_ptr envp,
  			      int flags)
  {
@@ -5415,9 +5416,7 @@ diff --git a/fs/exec.c b/fs/exec.c
 +		ksu_sucompat_ret = ksu_handle_execveat(&fd, &filename, &argv,
 +						       &envp, &flags);
 +#endif
-+
 +	retval = __do_execve_file(fd, filename, argv, envp, flags, NULL);
-+
 +#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
 +	/*
 +	 * __do_execve_file() consumes filename before returning. The pinned
@@ -5459,3 +5458,4 @@ diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
  #endif /* CONFIG_SECCOMP_FILTER */
  
  #if defined(CONFIG_SECCOMP_FILTER) && defined(CONFIG_CHECKPOINT_RESTORE)
+
