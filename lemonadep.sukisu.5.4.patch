@@ -1,27 +1,43 @@
-# 修改时间：2026年12月9日 20:38:06（UTC+08:00）
-# 一加 9 Pro（lemonadep）/ LineageOS 24.0（Android 17）/ SukiSU builtin 补丁（5.4 上游适配）
-# SukiSU 基线：d8aafb76eeef070dad2dc39161ddf922545fce90。
-# 用途：应用到上述固定 SukiSU 源码树；与 lemonadep.kernel.5.4.patch 配套使用。
+# 修改时间：2026年12月9日（UTC+08:00）
+# 功能说明：按 SukiSU 管理器中的实际显示名称分类，按调用和处理顺序说明。
 #
-# 配套内核补丁：lemonadep.kernel.5.4.patch
+# [管理器身份识别]
+# - dynamic_sig_fallback 遍历安装目录时精确跳过 "." 和 ".."，按 base.apk 名称识别管理器 APK；
+#   对 DT_UNKNOWN 目录项也继续遍历，避免文件系统未提供 d_type 时漏掉管理器。
+# - 管理器 UID 被识别后，用于管理 KSU FD 安装权限和 KSU 管理进程标记。
 #
-# 本补丁以 SukiSU d8aafb76eeef070dad2dc39161ddf922545fce90 为基线；pkg_observer 按 midori01/KernelSU 的 qgki-android11-5.4 LSM inode_rename 上游方式适配，不使用 5.10 fsnotify/task_work 刷新方式。
-# 本补丁功能：
-# 1. 管理器 APK 识别：遍历安装目录时准确跳过 "." 和 ".."，识别 base.apk，并兼容 DT_UNKNOWN 等目录项类型，避免漏检管理器。
-# 2. SU 兼容路径重定向：提供内核侧 sucompat 状态查询及 Linux 5.4 faccessat/newfstatat 路径处理，将 SU 路径按规则重定向至 shell 或 ksud，并对相关状态提示进行单次输出。
-# 3. 优先级 UID 过滤刷新接入：沿用 5.4 上游 LSM inode_rename observer；快速、慢速路径均在 track_throne(false) 后直接调用 susfs_parse_priority_app_strings()，与 midori01/KernelSU qgki-android11-5.4 上游一致。
-# 4. SELinux 权限快照：在 KSU 修改策略规则前，按源类型、目标类型和对象类别保存原始 allow 权限位图，供 SUSFS 进行权限判断及 AVC 日志伪装规避。
-# 5. KSU FD supercall：记录 FD 安装、释放及请求处理状态，并校验非 root 请求仅由管理器 UID 发起。
-# 6. Seccomp：按 native/compat ABI 将 reboot syscall 加入对应 seccomp_filter 的 action-cache，并设置 SukiSU 原有 TIF_KSU_MANAGED 标记；缓存属于 filter，共享该 filter 的任务共享缓存命中，不做 task 级授权隔离。
-# 7. KSU 管理进程标记：在 sucompat 的 Seccomp 快速拒绝判断之前检查 TIF_KSU_MANAGED；未标记进程仍遵循原有 Seccomp 限制。
-# 8. chroot 路径保护：在 execveat、faccessat、stat/newfstatat 的 SU 路径重定向前检测 chroot 环境，并在其中阻止路径重写。
-# 9. ksud 文件读取权限：在 root profile 的 effective capability 集合中启用 CAP_DAC_READ_SEARCH，同时保持 permitted 和 inheritable 集合不变。
+# [传统 SU 命令支持]
+# - 导出 ksu_su_compat_is_enabled()，供内核 syscall 入口判断 SuCompat 当前是否启用。
+# - Linux 5.4 的 faccessat/newfstatat 钩子位于 syscall 入口，此时路径仍是用户空间指针；
+#   先通过 copy_from_user() 和 untagged_addr() 读取并判断 SU_PATH，再按规则改写为 shell 路径。
+# - execveat 及兼容执行路径继续按原有规则把 SU 请求导向 ksud 或 shell；相关提示使用单次输出。
+# - 在 execveat、faccessat、newfstatat 的路径改写前检查 chroot 环境；处于 chroot 时跳过重定向。
 #
-# 适配基线：本补丁适用于 SukiSU d8aafb76eeef070dad2dc39161ddf922545fce90 固定提交及对应源码布局。
-# [PRIORITY_UID_FILTER / refresh timing]
-# - SukiSU 基线慢速路径已有直接刷新；本补丁补齐快速路径调用，最终两条路径均与 midori01/KernelSU qgki-android11-5.4 上游一致。
-# - 5.4 的 inode_rename LSM hook 在原始 inode_rename_fn 执行前调用 observer；刷新时序和 atomic 并发门控均保留 5.4 上游行为，不引入 5.10 task_work 延迟机制。
-
+# [优先级 UID 过滤]
+# - package observer 在 inode_rename 快速/慢速路径的 track_throne(false) 之后调用
+#   susfs_parse_priority_app_strings()，重新解析包名对应的 UID，刷新 SUSFS 优先级过滤表。
+# - 该刷新路径使用 Linux 5.4 的 LSM inode_rename observer 时序，不混用 5.10 的 fsnotify/task_work 路径。
+#
+# [Seccomp 状态]
+# - 按 native/compat ABI 将 reboot syscall 加入对应 seccomp_filter 的 action-cache。
+# - UID 切换时为管理器和获准的 KSU 管理进程设置 TIF_KSU_MANAGED；SuCompat 在 Seccomp 快速拒绝前
+#   先检查该标记，未标记进程继续遵守原有 Seccomp 限制。
+# - action-cache 属于 seccomp_filter；共享同一 filter 的任务共享缓存命中，不是 task 级授权隔离。
+#
+# [超级用户]
+# - KSU FD supercall 负责 FD 安装、释放和请求处理；非 root 请求仅接受管理器 UID 发起的请求。
+# - 管理器 UID 的切换路径安装管理器 FD，并设置对应的 KSU 管理进程标记。
+# - ksud 的 root profile 仅在 effective capability 集合中加入 CAP_DAC_READ_SEARCH，
+#   permitted 和 inheritable capability 集合保持原值。
+#
+# [与旧版 lemonadep.sukisu.patch 的功能差异]
+# - 传统 SU 命令支持的 faccessat/stat 接口由旧版 struct filename ** 改为 5.4 syscall 入口的
+#   const char __user **；新接口在 VFS 创建 struct filename 之前读取用户路径，重定向行为和 chroot 保护保留。
+# - execveat、管理器 APK 识别、优先级 UID 刷新、Seccomp reboot 缓存、TIF_KSU_MANAGED、
+#   KSU FD 权限检查及 ksud CAP_DAC_READ_SEARCH 均保留对应功能，没有独立功能缺项。
+# - 旧版说明中的“SELinux 权限快照”在旧/新两个 SukiSU 补丁的实际代码中均没有对应实现，
+#   因此不列为本补丁功能。
+#
 diff --git a/kernel/extension/dynamic_sig_fallback.c b/kernel/extension/dynamic_sig_fallback.c
 index 50f3c4a8005036acebd0068d7b163a5df9c43b27..5f53197a14477c8bb1083cbd22726682e230d4c0 100644
 --- a/kernel/extension/dynamic_sig_fallback.c
