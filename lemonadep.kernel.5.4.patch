@@ -11,7 +11,8 @@
 # 6. SukiSU 5.4 SU 兼容接口：在 do_faccessat()、vfs_statx() 使用 Linux 5.4 的 __user 路径接口，在 do_execveat_common() 接入 execveat 前后处理。
 # 7. Seccomp 接口：提供 ksu_seccomp_allow_cache()，分别处理 native/compat action-cache，并提供配置关闭时的空实现。
 # 8. 其他内核兼容：接入 SUSFS 所需的内存、系统调用、挂载及内核构建适配。
-# 修改时间：2026年12月9日 20:38:06（UTC+08:00）
+# 9. zRAM LZ4 压缩：为 ZRAM 选择 CRYPTO_LZ4，并将默认压缩算法从 lzo-rle 改为 lz4。
+# 修改时间：2026年12月9日 20:47:35（UTC+08:00）
 
 diff --git a/block/ioprio.c b/block/ioprio.c
 --- a/block/ioprio.c
@@ -5445,4 +5446,27 @@ diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
  #endif /* CONFIG_SECCOMP_FILTER */
  
  #if defined(CONFIG_SECCOMP_FILTER) && defined(CONFIG_CHECKPOINT_RESTORE)
+diff --git a/drivers/block/zram/Kconfig b/drivers/block/zram/Kconfig
+--- a/drivers/block/zram/Kconfig
++++ b/drivers/block/zram/Kconfig
+@@ -3,6 +3,7 @@ config ZRAM
+ 	tristate "Compressed RAM block device support"
+ 	depends on BLOCK && SYSFS && ZSMALLOC && CRYPTO
+ 	select CRYPTO_LZO
++	select CRYPTO_LZ4
+ 	help
+ 	  Creates virtual block devices called /dev/zramX (X = 0, 1, ...).
+ 	  Pages written to these disks are compressed and stored in memory
 
+diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
+--- a/drivers/block/zram/zram_drv.c
++++ b/drivers/block/zram/zram_drv.c
+@@ -41,7 +41,7 @@ static DEFINE_IDR(zram_index_idr);
+ static DEFINE_IDR(zram_index_idr);
+ static DEFINE_MUTEX(zram_index_mutex);
+ 
+ static int zram_major;
+-static const char *default_compressor = "lzo-rle";
++static const char *default_compressor = "lz4";
+ 
+ /* Module params (documentation at end) */
