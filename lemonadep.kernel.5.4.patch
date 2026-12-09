@@ -42,9 +42,9 @@
 # [SPOOF_CMDLINE_OR_BOOTCONFIG]
 # - 上游挂接 fs/proc/bootconfig.c；5.4 无该 proc 入口，改接 fs/proc/cmdline.c，沿用上游 static_branch_likely 判断和伪装缓冲区读取，并保留 cmdline 原有换行。
 # [SUSFS core / fsnotify]
-# - fs/susfs.c 直接采用 qgki-android11-5.4 上游实现：使用该版本的 fsnotify handle_event 回调及 free_mark 生命周期，不混入 5.10 handle_inode_event API 的版本兼容分支。
+# - fs/susfs.c 直接采用 qgki-android11-5.4 上游实现；在 Linux 5.4 编译时使用其 handle_event 回调及 free_mark 生命周期，上游原有的其他版本条件分支保持原样。
 # [SUSFS core / susfs_def.h]
-# - susfs_def.h 的内联 helper 直接使用 current_uid() 与 thread-flag 接口；5.4 调用文件的 include 链不统一，显式包含 cred.h 和 thread_info.h 以提供声明，不改动上游 helper 定义。
+# - include/linux/susfs_def.h 直接采用 qgki-android11-5.4 上游版本，保留其 cred.h、__kuid_val() 与 thread-flag helper 定义，不追加 5.10 移植时的 include 或 helper 修改。
 # [SUSFS / PRIORITY_UID_FILTER]
 # - 三个 SUSFS 文件均直接复制 qgki-android11-5.4 上游；packages.list 解析、UID bitmap、RCU 发布/查询、重解析 worker、并发门控及旧 bitmap 释放保护均采用 5.4 原实现。
 # - block/ioprio.c 与 kernel/sys.c 的 UID 过滤使用 5.4 上游的 __kuid_val() 读取 kuid_t；过滤仅针对显式指定目标 UID（who 非零）的查询/设置。
