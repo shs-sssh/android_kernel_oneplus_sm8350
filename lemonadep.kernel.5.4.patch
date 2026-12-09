@@ -46,6 +46,7 @@ index d70980d85c551cc72a01a78f1c60547dd6266280..000000000000 100644
 
 
 
+
 diff --git a/fs/Makefile b/fs/Makefile
 index 1c949ac25dbb6c92b271bbb5b3b683f9a73b8f58..000000000000 100644
 --- a/fs/Makefile
@@ -58,6 +59,7 @@ index 1c949ac25dbb6c92b271bbb5b3b683f9a73b8f58..000000000000 100644
  
  ifeq ($(CONFIG_BLOCK),y)
  obj-y +=	buffer.o block_dev.o direct-io.o mpage.o
+
 
 
 
@@ -539,6 +541,7 @@ index 60b0dc43e7456d711d0362c3b77bdab75d253c4c..000000000000 100644
 
 
 
+
 diff --git a/fs/namespace.c b/fs/namespace.c
 index 176bccdf6f3060689213d87b51b190cdbf5bce33..000000000000 100644
 --- a/fs/namespace.c
@@ -835,6 +838,7 @@ index 176bccdf6f3060689213d87b51b190cdbf5bce33..000000000000 100644
  const struct proc_ns_operations mntns_operations = {
  	.name		= "mnt",
  	.type		= CLONE_NEWNS,
+
 diff --git a/fs/notify/fdinfo.c b/fs/notify/fdinfo.c
 index 7df9ad4d84338d54ffb4093e638eb91b808016b5..000000000000 100644
 --- a/fs/notify/fdinfo.c
@@ -960,6 +964,7 @@ index 7df9ad4d84338d54ffb4093e638eb91b808016b5..000000000000 100644
 
 
 
+
 diff --git a/fs/proc/base.c b/fs/proc/base.c
 index 791ade1d1019a766952cec8465dc8b5c07e70c5b..000000000000 100644
 --- a/fs/proc/base.c
@@ -1019,11 +1024,33 @@ index 791ade1d1019a766952cec8465dc8b5c07e70c5b..000000000000 100644
 
 
 
+
 diff --git a/fs/proc/fd.c b/fs/proc/fd.c
 index 6b634c0a9b6efe9fdd37d4c8be34bad5e3be774d..000000000000 100644
 --- a/fs/proc/fd.c
 +++ b/fs/proc/fd.c
-@@ -54,11 +54,67 @@
+@@ -13,10 +13,20 @@
+ #include <linux/fs.h>
+ 
+ #include <linux/proc_fs.h>
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/susfs_def.h>
++#endif // #ifdef CONFIG_KSU_SUSFS
+ 
+ #include "../mount.h"
+ #include "internal.h"
+ #include "fd.h"
++#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++extern int susfs_get_non_sus_mnt_id_from_mnt(struct mount *orig_mnt);
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
++#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
++extern bool susfs_is_inode_sus_kstat(struct inode *inode, bool *out_is_fuse);
++extern void susfs_sus_kstat_spoof_proc_fd_seq_show(int *out_target_mnt_id, unsigned long *out_target_ino, dev_t target_dev);
++#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
+ 
+ static int seq_show(struct seq_file *m, void *v)
+ {
+@@ -54,10 +64,71 @@
  	if (ret)
  		return ret;
  
@@ -1036,7 +1063,9 @@ index 6b634c0a9b6efe9fdd37d4c8be34bad5e3be774d..000000000000 100644
 +			unsigned long ino = inode->i_ino;
 +			susfs_sus_kstat_spoof_proc_fd_seq_show(&mnt_id, &ino, inode->i_sb->s_dev);
 +			seq_printf(m, "pos:\t%lli\nflags:\t0%o\nmnt_id:\t%i\nino:\t%lu\n",
-+					(long long)file->f_pos, f_flags, mnt_id, ino);
++					(long long)file->f_pos, f_flags,
++					mnt_id,
++					ino);
 +			goto bypass_orig_flow;
 +		}
 +	}
@@ -1050,15 +1079,19 @@ index 6b634c0a9b6efe9fdd37d4c8be34bad5e3be774d..000000000000 100644
 +			char *pathname = kmalloc(PAGE_SIZE, GFP_KERNEL);
 +			char *dpath;
 +
-+			if (!pathname)
++			if (!pathname) {
 +				goto orig_flow;
++			}
 +			dpath = d_path(&file->f_path, pathname, PAGE_SIZE);
-+			if (!dpath)
++			if (!dpath) {
 +				goto out_kfree;
-+			if (kern_path(dpath, 0, &path))
++			}
++			if (kern_path(dpath, 0, &path)) {
 +				goto out_kfree;
-+			if (!d_backing_inode(path.dentry))
++			}
++			if (!d_backing_inode(path.dentry)) {
 +				goto out_path_put;
++			}
 +
 +			seq_printf(m, "pos:\t%lli\nflags:\t0%o\nmnt_id:\t%i\nino:\t%lu\n",
 +					(long long)file->f_pos, f_flags,
@@ -1087,12 +1120,8 @@ index 6b634c0a9b6efe9fdd37d4c8be34bad5e3be774d..000000000000 100644
 +bypass_orig_flow:
 +#endif
  
-+
  	show_fd_locks(m, file, files);
  	if (seq_has_overflowed(m))
- 		goto out;
-
-
 diff --git a/fs/proc/task_mmu.c b/fs/proc/task_mmu.c
 index d17cce42fe3038068479179d48046f17c9295b44..000000000000 100644
 --- a/fs/proc/task_mmu.c
@@ -1237,6 +1266,7 @@ index d17cce42fe3038068479179d48046f17c9295b44..000000000000 100644
  		up_read(&mm->mmap_sem);
  		start_vaddr = end;
  
+
 
 
 
@@ -1460,6 +1490,7 @@ index 5b8d065fa83ccb4ccb9d1102a5233eeb1d151c33..000000000000 100644
  	return mounts_open_common(inode, file, show_vfsstat);
  }
  
+
 
 
 
@@ -4077,6 +4108,7 @@ new file mode 100644
 
 
 
+
 diff --git a/include/linux/susfs.h b/include/linux/susfs.h
 new file mode 100644
 --- /dev/null
@@ -4348,6 +4380,7 @@ new file mode 100644
 
 
 
+
 diff --git a/include/linux/susfs_def.h b/include/linux/susfs_def.h
 new file mode 100644
 --- /dev/null
@@ -4526,6 +4559,7 @@ new file mode 100644
 +		susfs_is_current_proc_umounted_app()
 +#endif // #ifndef KSU_SUSFS_DEF_H
 +
+
 
 
 
@@ -4792,6 +4826,7 @@ index 07a3b5baa40472251abbe15ac209137832f0ebe1..000000000000 100644
 
 
 
+
 diff --git a/fs/stat.c b/fs/stat.c
 index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
 --- a/fs/stat.c
@@ -4897,6 +4932,7 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  	path_put(&path);
  	if (retry_estale(error, lookup_flags)) {
  		lookup_flags |= LOOKUP_REVAL;
+
 
 
 
@@ -5011,6 +5047,7 @@ index 4960c69cc47cf9baf4f5c8a998fe6fcb80d94d90..000000000000 100644
 
 
 
+
 diff --git a/fs/super.c b/fs/super.c
 index 8edf44a2d3dcc66318adb74ca33a5b29254e0396..000000000000 100644
 --- a/fs/super.c
@@ -5063,6 +5100,7 @@ index 8edf44a2d3dcc66318adb74ca33a5b29254e0396..000000000000 100644
 
 
 
+
 diff --git a/include/linux/mount.h b/include/linux/mount.h
 index 40714c6040e457678e1a7a3b0274e2bfdbfa2029..000000000000 100644
 --- a/include/linux/mount.h
@@ -5079,6 +5117,7 @@ index 40714c6040e457678e1a7a3b0274e2bfdbfa2029..000000000000 100644
  	void *data;
  } __randomize_layout;
  
+
 
 
 
@@ -5133,6 +5172,7 @@ index 14de0c7bf756f993904c993825d29f8638ffde9a..000000000000 100644
  	return 0;
  }
  
+
 
 
 
@@ -5194,6 +5234,7 @@ index 3ed05f046c92e2bd9e036b4a95172917dcebf3ac..000000000000 100644
  	up_read(&uts_sem);
  	if (copy_to_user(name, &tmp, sizeof(tmp)))
  		return -EFAULT;
+
 
 
 
