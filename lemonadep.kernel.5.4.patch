@@ -1,20 +1,87 @@
-# Linux 5.4 QGKI 内核补丁：SUSFS + SukiSU builtin（OnePlus 9 Pro / lemonadep）
-# 目标源码：LineageOS/android_kernel_oneplus_sm8350，分支 lineage-24.0。
-# SUSFS 来源：midori01/susfs4ksu，qgki-android11-5.4。
-# 补丁上下文：统一使用 -U3；按目标 Linux 5.4 源码重新适配。
-# 功能列表：
-# 1. SUSFS 基础接入：加入 SUSFS 核心实现、公共头文件，并接入 KSU 的 drivers/Makefile 编译入口。
-# 2. 文件与路径隐藏：接入路径判断、目录项过滤、文件状态伪装及相关 proc 文件信息处理。
-# 3. 挂载与进程视图处理：适配 mount、namespace、superblock 及进程映射/文件描述符相关信息。
-# 4. UID 优先级过滤：在 ioprio、目录项及相关内核路径中接入 SUSFS priority UID filter。
-# 5. 内核信息伪装：适配 uname、stat/statfs、kallsyms、cmdline 等相关信息处理。
-# 6. SukiSU 5.4 SU 兼容接口：在 do_faccessat()、vfs_statx() 使用 Linux 5.4 的 __user 路径接口，在 do_execveat_common() 接入 execveat 前后处理。
-# 7. Seccomp 接口：提供 ksu_seccomp_allow_cache()，分别处理 native/compat action-cache，并提供配置关闭时的空实现。
-# 8. 其他内核兼容：接入 SUSFS 所需的内存、系统调用、挂载及内核构建适配。
-# 9. zRAM LZ4 压缩：为 ZRAM 选择 CRYPTO_LZ4，并将默认压缩算法从 lzo-rle 改为 lz4。
-# 10. SukiSU builtin 5.4 手动接口：接入 read、vfs_fstat、input_event、reboot 和 setresuid 调用入口。
-# 修改时间：2026年12月9日 21:07:21（UTC+08:00）
-
+# 修改时间：2026年12月9日（UTC+08:00）
+# 功能说明：按 SukiSU 管理器中的实际显示名称分类，按内核处理链路说明。
+#
+# [SuS 路径支持]
+# - 将配置路径标记为 SUS_PATH；路径解析时在 dcache、快速/慢速查找、最终路径分量、
+#   open 和符号链接遍历等位置识别标记 inode，使非允许进程无法正常发现目标路径。
+# - 目录遍历过滤标记目录项，覆盖 old_readdir、getdents、getdents64 及 compat 路径。
+# - [SuS 循环路径] 在非 root 应用或隔离服务启动时重新标记路径，处理 inode 重建或标记状态丢失。
+#
+# [SuS 路径 UID 过滤]
+# - 根据包名解析应用 UID 并维护 UID 过滤表；配置名单内的应用可以看到对应 SuS 路径，
+#   其他应用按路径不存在处理。应用包变更后的重新解析由配套 SukiSU 补丁中的 observer 触发。
+#
+# [SuS 挂载支持]
+# - 维护隐藏挂载对应的 mount ID 和 namespace 视图，在 mountinfo、mounts、vfsmount、
+#   fdinfo、statfs 等信息出口按进程身份返回对应视图。
+# - [对所有进程隐藏 SuS 挂载] 控制隐藏范围；关闭时 KSU 域仍可查看自身需要的挂载。
+#
+# [SuS Kstat 支持]
+# - 对指定文件/目录伪装 inode、设备号、链接数、大小、时间戳、块大小、块数及挂载 ID 等 stat 信息。
+# - 处理普通文件与 FUSE 文件系统，并覆盖 stat/statx、文件描述符信息、inotify fdinfo 等读取路径。
+# - 当前 5.4 的 KSU fstat 入口通过 vfs_statx_fd() 的 VFS getattr 后置处理接入。
+#
+# [SUS Map 支持]
+# - 隐藏指定文件映射的真实文件路径，处理 /proc/[pid]/maps、smaps、smaps_rollup、
+#   map_files、mem 和 pagemap 等映射信息入口。
+# - 对 SUS_MAP 对应的文件映射限制远程内存读取，避免只隐藏路径但仍可经远程读取暴露内容。
+#
+# [开放重定向支持]
+# - 在 VFS 路径解析、打开、O_PATH、临时文件及 readlink/proc readlink 等相关路径中识别重定向标记，
+#   按配置重新解析目标路径，避免直接暴露原始路径。
+#
+# [欺骗 uname 支持]
+# - 通过 uname 系统调用返回配置的 Kernel Release 和 Kernel Version 信息。
+#
+# [欺骗 Cmdline/Bootconfig]
+# - SUSFS 核心保留伪装内容的设置命令、缓冲区和状态开关；但本补丁没有把该缓冲区接入
+#   /proc/cmdline 或 /proc/bootconfig 的实际读取出口，因此当前不能视为完整可用。
+#
+# [日志记录支持]
+# - 控制 SUSFS 内核内部日志的启用状态，供路径、挂载、Kstat、映射等功能记录处理结果。
+#
+# [隐藏 KSU SuSFS 符号]
+# - 在 /proc/kallsyms 的符号输出阶段按名称前缀过滤 KSU/SUSFS 相关符号；
+#   当前实现位于 kernel/kallsyms.c 的 s_show() 输出路径。
+#
+# [优先级 UID 过滤]
+# - 在 getpriority/setpriority 与 ioprio_get/ioprio_set 查询和设置路径过滤指定应用 UID，
+#   避免其他应用通过优先级接口识别被保护应用。
+# - 包名到 UID 的解析和刷新由 SUSFS 核心及配套 SukiSU package observer 协作完成。
+#
+# [AVC 日志欺骗]
+# - SUSFS 核心保留 AVC 日志欺骗的设置命令和状态开关，并提供 SELinux 权限判断相关辅助逻辑；
+#   但本补丁没有将该状态接入 avc_audit_post_callback()，因此实际 AVC denial 日志中的
+#   su tcontext 不会在这里被替换为 kernel。
+#
+# [隐藏 SELinux 修改]
+# - 接入 SukiSU 的 SELinux hide 状态：对 SELinux status 页、selinuxfs 状态读取及相关策略操作
+#   使用伪装状态/专用处理路径，配合管理器中的“隐藏 SELinux 修改”开关。
+#
+# [传统 SU 命令支持]
+# - 在 execveat、faccessat、newfstatat 等内核入口接入 SukiSU SuCompat；
+#   路径重定向的判断和实际替换由配套 SukiSU 补丁完成。
+#
+# [Seccomp 状态]
+# - 提供 native/compat ABI 的 seccomp action-cache 接口和关闭配置时的空实现；
+#   配套 SukiSU 补丁将 reboot syscall 加入对应 filter 缓存，并管理 TIF_KSU_MANAGED 标记。
+#
+# [内核辅助接口]
+# - 接入 init.rc 读取、vfs_fstat、input_event、reboot 和 setresuid 等 SukiSU builtin 调用入口。
+# - ZRAM 选择 LZ4 压缩支持，并将默认压缩算法设为 lz4。
+#
+# [与旧版 lemonadep.kernel.patch 的功能差异]
+# - [欺骗 Cmdline/Bootconfig] 旧补丁包含 /proc/cmdline 读取钩子；当前补丁只有核心设置接口，
+#   没有实际 proc 读取钩子。
+# - [AVC 日志欺骗] 旧补丁包含 security/selinux/avc.c 的 avc_audit_post_callback() 伪装钩子；
+#   当前补丁没有该调用点，不能完成 AVC denial 日志的 tcontext 伪装。
+# - [隐藏 KSU SuSFS 符号] 旧补丁在 scripts/kallsyms.c 和 scripts/link-vmlinux.sh 的链接构建阶段过滤；
+#   当前补丁改为在 kernel/kallsyms.c 的 /proc/kallsyms 输出阶段过滤。
+# - [SuS Kstat 支持] 旧补丁对 newfstat/fstat64 返回路径做处理；当前补丁通过 5.4 的
+#   vfs_statx_fd() VFS 路径接入 fstat 处理，属于当前内核入口适配。
+# - 其余 SuS Path、SuS Mount、Kstat、SUS Map、Open Redirect、uname、Priority UID Filter、
+#   SELinux hide、SuCompat、Seccomp 和 builtin 接口均保留对应功能；处理位置按 Linux 5.4 源码路径适配。
+#
 diff --git a/block/ioprio.c b/block/ioprio.c
 --- a/block/ioprio.c
 +++ b/block/ioprio.c
