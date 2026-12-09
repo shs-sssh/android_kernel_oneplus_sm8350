@@ -1009,7 +1009,7 @@ index 791ade1d1019a766952cec8465dc8b5c07e70c5b..000000000000 100644
 +			len = strlen(tmp);
 +			if (copy_to_user(buffer, tmp, len))
 +				len = -EFAULT;
-+			free_page((unsigned long)tmp);
++			kfree(tmp);
 +			return len;
 +		}
 +	}
@@ -1086,7 +1086,7 @@ index 6b634c0a9b6efe9fdd37d4c8be34bad5e3be774d..000000000000 100644
 +			if (!pathname)
 +				goto orig_flow;
 +			dpath = d_path(&file->f_path, pathname, PAGE_SIZE);
-+			if (IS_ERR(dpath))
++			if (!dpath)
 +				goto out_kfree;
 +			if (kern_path(dpath, 0, &path))
 +				goto out_kfree;
