@@ -97,6 +97,24 @@ jobs:
           grep -Fq 'SECCOMP_ARCH_COMPAT_NR' "$KERNEL/kernel/seccomp.c"
           grep -Fq 'SECCOMP_ARCH_NATIVE_NR' "$KERNEL/kernel/seccomp.c"
 
+          # SukiSU 5.4 faccessat/stat handlers must use the syscall-entry __user pathname ABI.
+          grep -Fq 'int ksu_handle_faccessat(int *dfd, const char __user **filename_user,' "$KSU/kernel/feature/sucompat.c"
+          grep -Fq 'int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags)' "$KSU/kernel/feature/sucompat.c"
+          if grep -Eq 'int ksu_handle_faccessat\(int \*dfd, struct filename \*\*filename_ptr|ksu_handle_faccessat_kernel|ksu_handle_stat_kernel|ksu_sucompat_kernel_path_common' "$KSU/kernel/feature/sucompat.c"; then
+            echo "SukiSU 仍包含非 5.4 的 struct filename faccessat/stat 接口。"
+            exit 1
+          fi
+
+          # The matching 5.4 kernel call sites must pass the user pathname pointer.
+          grep -Fq 'ksu_handle_faccessat(&dfd, &filename, &mode, NULL)' "$KERNEL/fs/open.c"
+          grep -Fq 'long do_faccessat(int dfd, const char __user *filename, int mode)' "$KERNEL/fs/open.c"
+          grep -Fq 'ksu_handle_stat(&dfd, &filename, &flags)' "$KERNEL/fs/stat.c"
+          grep -Fq 'int vfs_statx(int dfd, const char __user *filename, int flags' "$KERNEL/fs/stat.c"
+
+          # execveat uses the common Linux 5.4 entry; post-hook must not dereference freed filename.
+          grep -Fq 'ksu_handle_execveat(&fd, &filename, &argv' "$KERNEL/fs/exec.c"
+          grep -Fq 'ksu_handle_post_execveat_sucompat(&fd, NULL' "$KERNEL/fs/exec.c"
+
           # 5.4 packages.list 观察器应继续走 inode_rename 快慢路径，不混入 5.10 fsnotify/task_work。
           grep -Fq 'ksu_rename_observer_slow' "$KSU/kernel/manager/pkg_observer.c"
           grep -Fq 'susfs_parse_priority_app_strings();' "$KSU/kernel/manager/pkg_observer.c"
