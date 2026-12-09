@@ -4,6 +4,9 @@
 # Applied to target source files and regenerated with -U3.
 # No code hunks from the previous lemonadep kernel patch are reused.
 # All changed source files in this patch were regenerated against the target base.
+# [SukiSU 5.4 inline hooks / syscall ABI]
+# - Linux 5.4 faccessat/stat syscalls carry __user path pointers; connect SukiSU user-pointer handlers in do_faccessat() and vfs_statx(), not through 5.10-style struct filename hooks.
+# - Wire execveat handling through do_execveat_common(); the post-exec callback receives no filename pointer because __do_execve_file() releases it before returning.
 # [SECCOMP / SukiSU interface]
 # - SukiSU 5.4 setuid hook uses ksu_seccomp_allow_cache(filter, syscall_nr, compat); expose a bounded helper over the target 5.4 seccomp_filter action-cache, updating the native or compat bitmap with set_bit().
 
@@ -4830,10 +4833,9 @@ index 07a3b5baa40472251abbe15ac209137832f0ebe1..000000000000 100644
 
 
 diff --git a/fs/stat.c b/fs/stat.c
-index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
 --- a/fs/stat.c
 +++ b/fs/stat.c
-@@ -17,10 +17,18 @@
+@@ -17,10 +17,24 @@
  #include <linux/syscalls.h>
  #include <linux/pagemap.h>
  #include <linux/compat.h>
@@ -4844,6 +4846,12 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  #include <linux/uaccess.h>
  #include <asm/unistd.h>
  
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++extern bool ksu_su_compat_is_enabled(void);
++extern bool __ksu_is_allow_uid_for_current(uid_t uid);
++extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);
++#endif
++
 +#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 +extern bool susfs_is_inode_sus_kstat(struct inode *inode, bool *out_is_fuse);
 +extern void susfs_sus_kstat_spoof_generic_fillattr(struct inode *inode, struct kstat *stat, u32 result_mask);
@@ -4852,7 +4860,7 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  /**
   * generic_fillattr - Fill in the basic attributes from the inode struct
   * @inode: Inode to use as the source
-@@ -77,9 +85,49 @@
+@@ -77,9 +91,49 @@
  	if (IS_AUTOMOUNT(inode))
  		stat->attributes |= STATX_ATTR_AUTOMOUNT;
  
@@ -4902,7 +4910,7 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  
  	generic_fillattr(inode, stat);
  	return 0;
-@@ -144,6 +192,11 @@
+@@ -144,6 +198,11 @@
  	if (f.file) {
  		error = vfs_getattr(&f.file->f_path, stat,
  				    request_mask, query_flags);
@@ -4914,7 +4922,7 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  		fdput(f);
  	}
  	return error;
-@@ -165,6 +218,7 @@
+@@ -165,6 +224,7 @@
   *
   * 0 will be returned on success, and a -ve error code if unsuccessful.
   */
@@ -4922,7 +4930,21 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  int vfs_statx(int dfd, const char __user *filename, int flags,
  	      struct kstat *stat, u32 request_mask)
  {
-@@ -189,6 +243,11 @@
+@@ -172,6 +232,13 @@
+ 	int error = -EINVAL;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW | LOOKUP_AUTOMOUNT;
+ 
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++	if (!susfs_is_current_proc_no_su() &&
++	    ksu_su_compat_is_enabled() &&
++	    __ksu_is_allow_uid_for_current(current_uid().val))
++		ksu_handle_stat(&dfd, &filename, &flags);
++#endif
++
+ 	if ((flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT |
+ 		       AT_EMPTY_PATH | KSTAT_QUERY_FLAGS)) != 0)
+ 		return -EINVAL;
+@@ -189,6 +256,11 @@
  		goto out;
  
  	error = vfs_getattr(&path, stat, request_mask, flags);
@@ -4934,9 +4956,6 @@ index 298eb77668a766cf9feafa586bba613a6fe19eeb..000000000000 100644
  	path_put(&path);
  	if (retry_estale(error, lookup_flags)) {
  		lookup_flags |= LOOKUP_REVAL;
-
-
-
 
 diff --git a/fs/statfs.c b/fs/statfs.c
 index 4960c69cc47cf9baf4f5c8a998fe6fcb80d94d90..000000000000 100644
@@ -5276,39 +5295,14 @@ index 51681a170d2e18110cc6c3aa259205859a9a46cc..000000000000 100644
  				gup_flags, &page, &vma, NULL);
  		if (ret <= 0) {
 
-diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
---- a/include/linux/seccomp.h
-+++ b/include/linux/seccomp.h
-@@ -85,6 +85,7 @@
- #ifdef CONFIG_SECCOMP_FILTER
- extern void seccomp_filter_release(struct task_struct *tsk);
- extern void get_seccomp_filter(struct task_struct *tsk);
-+extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat);
- #else  /* CONFIG_SECCOMP_FILTER */
- static inline void seccomp_filter_release(struct task_struct *tsk)
- {
-
-diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
---- a/include/linux/seccomp.h
-+++ b/include/linux/seccomp.h
-@@ -94,6 +94,9 @@
- {
- 	return;
- }
-+static inline void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat)
-+{
-+}
- #endif /* CONFIG_SECCOMP_FILTER */
- 
- #if defined(CONFIG_SECCOMP_FILTER) && defined(CONFIG_CHECKPOINT_RESTORE)
-
 diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 --- a/kernel/seccomp.c
 +++ b/kernel/seccomp.c
-@@ -348,6 +348,30 @@
- 	return false;
- }
- #endif /* SECCOMP_ARCH_NATIVE */
+@@ -351,6 +351,33 @@
+ 
+ /**
+  * seccomp_run_filters - evaluates all seccomp filters against @sd
++#if defined(CONFIG_KSU) && defined(CONFIG_SECCOMP_FILTER)
 +/*
 + * Allow a syscall in this filter's action cache for the selected ABI.
 + * The cache is shared by every task attached to the same seccomp_filter.
@@ -5333,6 +5327,135 @@ diff --git a/kernel/seccomp.c b/kernel/seccomp.c
 +		set_bit(syscall_nr, sfilter->cache.allow_native);
 +#endif
 +}
++#endif
++
+  * @sd: optional seccomp data to be passed to filters
+  * @match: stores struct seccomp_filter that resulted in the return value,
+  *         unless filter returned SECCOMP_RET_ALLOW, in which case it will
+
+diff --git a/fs/open.c b/fs/open.c
+--- a/fs/open.c
++++ b/fs/open.c
+@@ -32,9 +32,20 @@
+ #include <linux/ima.h>
+ #include <linux/dnotify.h>
+ #include <linux/compat.h>
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/cred.h>
++#include <linux/susfs_def.h>
++#endif
  
- /**
-  * seccomp_run_filters - evaluates all seccomp filters against @sd
+ #include "internal.h"
+ 
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++extern bool ksu_su_compat_is_enabled(void);
++extern bool __ksu_is_allow_uid_for_current(uid_t uid);
++extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user,
++				int *mode, int *flags);
++#endif
++
+ int do_truncate(struct dentry *dentry, loff_t length, unsigned int time_attrs,
+ 	struct file *filp)
+ {
+@@ -121,6 +132,13 @@
+ long do_sys_truncate(const char __user *pathname, loff_t length)
+ {
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW;
++
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++	if (!susfs_is_current_proc_no_su() &&
++	    ksu_su_compat_is_enabled() &&
++	    __ksu_is_allow_uid_for_current(current_uid().val))
++		ksu_handle_faccessat(&dfd, &filename, &mode, NULL);
++#endif
+ 	struct path path;
+ 	int error;
+ 
+
+diff --git a/fs/exec.c b/fs/exec.c
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -65,12 +65,24 @@
+ #include <linux/vmalloc.h>
+ 
+ #include <linux/uaccess.h>
++#ifdef CONFIG_KSU_SUSFS
++#include <linux/susfs_def.h>
++#endif
+ #include <asm/mmu_context.h>
+ #include <asm/tlb.h>
+ 
+ #include <trace/events/task.h>
+ #include "internal.h"
+ 
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++extern bool ksu_su_compat_is_enabled(void);
++extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
++				void *argv, void *envp, int *flags);
++extern int ksu_handle_post_execveat_sucompat(int *fd, struct filename **filename_ptr,
++						     void *argv, void *envp,
++						     int *flags, int *retval);
++#endif
++
+ #include <trace/events/sched.h>
+ 
+ int suid_dumpable = 0;
+@@ -1912,7 +1924,29 @@
+ 			      struct user_arg_ptr envp,
+ 			      int flags)
+ {
+-	return __do_execve_file(fd, filename, argv, envp, flags, NULL);
++	int retval;
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++	int ksu_sucompat_ret = -EINVAL;
++
++	if (!IS_ERR_OR_NULL(filename) &&
++	    !susfs_is_current_proc_no_su() &&
++	    ksu_su_compat_is_enabled())
++		ksu_sucompat_ret = ksu_handle_execveat(&fd, &filename, &argv,
++						       &envp, &flags);
++#endif
++
++	retval = __do_execve_file(fd, filename, argv, envp, flags, NULL);
++
++#if defined(CONFIG_KSU_SUSFS) && defined(CONFIG_KSU_SUSFS_INLINE_HOOK)
++	/*
++	 * __do_execve_file() consumes filename before returning. The pinned
++	 * SukiSU post-hook only uses retval, so do not pass the freed filename.
++	 */
++	if (ksu_sucompat_ret == 0)
++		(void)ksu_handle_post_execveat_sucompat(&fd, NULL, &argv, &envp,
++							&flags, &retval);
++#endif
++	return retval;
+ }
+ 
+ int do_execve_file(struct file *file, void *__argv, void *__envp)
+
+diff --git a/include/linux/seccomp.h b/include/linux/seccomp.h
+--- a/include/linux/seccomp.h
++++ b/include/linux/seccomp.h
+@@ -85,6 +85,13 @@
+ #ifdef CONFIG_SECCOMP_FILTER
+ extern void seccomp_filter_release(struct task_struct *tsk);
+ extern void get_seccomp_filter(struct task_struct *tsk);
++#if defined(CONFIG_KSU)
++extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat);
++#else
++static inline void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat)
++{
++}
++#endif
+ #else  /* CONFIG_SECCOMP_FILTER */
+ static inline void seccomp_filter_release(struct task_struct *tsk)
+ {
+@@ -94,6 +101,9 @@
+ {
+ 	return;
+ }
++static inline void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int syscall_nr, bool compat)
++{
++}
+ #endif /* CONFIG_SECCOMP_FILTER */
+ 
+ #if defined(CONFIG_SECCOMP_FILTER) && defined(CONFIG_CHECKPOINT_RESTORE)
