@@ -102,9 +102,10 @@ jobs:
           zip -T build/dist/PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64-v0.3.0.zip
 
       - name: Upload installable module
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64
           path: ${{ env.PVG_PROJECT }}/build/dist/*.zip
           if-no-files-found: error
           retention-days: 14
+          archive: false
