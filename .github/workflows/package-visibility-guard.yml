@@ -2,12 +2,6 @@ name: Build Package Visibility Guard
 
 on:
   workflow_dispatch:
-    inputs:
-      hidden_packages_csv:
-        description: "Optional comma-separated package names. Blank uses tools/PackageVisibilityGuard/hidden_packages.txt."
-        required: false
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -43,9 +37,7 @@ jobs:
             "ndk;30.0.16248370" \
             "cmake;3.31.6"
 
-      - name: Restore source archive and prepare package list
-        env:
-          HIDDEN_PACKAGES_CSV: ${{ inputs.hidden_packages_csv }}
+      - name: Restore source archive and prepare runtime configuration
         shell: bash
         run: |
           set -euo pipefail
@@ -67,14 +59,11 @@ jobs:
           unzip -q "$archive" -d "$extract_root"
           project="$extract_root/PackageVisibilityGuard-src"
 
+          # The ZIP contains an empty template. Package names are added by the
+          # user on the device after installation, not supplied at build time.
           cp "$source_dir/hidden_packages.txt" "$project/module/hidden_packages.txt"
-          if [[ -n "$HIDDEN_PACKAGES_CSV" ]]; then
-            printf '%s' "$HIDDEN_PACKAGES_CSV" \
-              | tr ',' '\n' \
-              | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' \
-              | awk 'NF && $0 !~ /^#/' \
-              > "$project/module/hidden_packages.txt"
-          fi
+          cp "$source_dir/module-customize.sh" "$project/module/customize.sh"
+          chmod 0755 "$project/module/customize.sh"
 
           while IFS= read -r package_name; do
             [[ -z "$package_name" || "$package_name" == \#* ]] && continue
@@ -85,7 +74,7 @@ jobs:
           done < "$project/module/hidden_packages.txt"
 
           echo "PVG_PROJECT=$project" >> "$GITHUB_ENV"
-          echo "Package list:"
+          echo "Runtime package list template:"
           cat "$project/module/hidden_packages.txt"
 
       - name: Build helper DEX and native library
