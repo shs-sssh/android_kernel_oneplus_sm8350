@@ -1,0 +1,112 @@
+name: Build Package Visibility Guard
+
+on:
+  workflow_dispatch:
+    inputs:
+      hidden_packages_csv:
+        description: "Optional comma-separated package names. Blank uses tools/PackageVisibilityGuard/hidden_packages.txt."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build arm64 Zygisk module
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Install Android build packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;3.31.6"
+
+      - name: Restore source archive and prepare package list
+        env:
+          HIDDEN_PACKAGES_CSV: ${{ inputs.hidden_packages_csv }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_dir="tools/PackageVisibilityGuard"
+          encoded="$RUNNER_TEMP/pvg-source.zip.b64"
+          archive="$RUNNER_TEMP/pvg-source.zip"
+          project="$RUNNER_TEMP/PackageVisibilityGuard-src"
+
+          : > "$encoded"
+          for part in "$source_dir"/source.zip.b64.*; do
+            [[ -f "$part" ]] || { echo "Missing source archive part: $part" >&2; exit 1; }
+            cat "$part" >> "$encoded"
+          done
+
+          base64 --decode "$encoded" > "$archive"
+          unzip -t "$archive"
+          rm -rf "$project"
+          mkdir -p "$project"
+          unzip -q "$archive" -d "$project"
+          project="$project/PackageVisibilityGuard-src"
+
+          cp "$source_dir/hidden_packages.txt" "$project/module/hidden_packages.txt"
+          if [[ -n "$HIDDEN_PACKAGES_CSV" ]]; then
+            printf '%s' "$HIDDEN_PACKAGES_CSV" \
+              | tr ',' '\n' \
+              | sed -E 's/^[[:space:]]+|[[:space:]]+$//g' \
+              | awk 'NF && $0 !~ /^#/' \
+              > "$project/module/hidden_packages.txt"
+          fi
+
+          while IFS= read -r package_name; do
+            [[ -z "$package_name" || "$package_name" == \#* ]] && continue
+            if [[ ! "$package_name" =~ ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$ ]]; then
+              echo "Invalid package name in hidden_packages.txt: $package_name" >&2
+              exit 1
+            fi
+          done < "$project/module/hidden_packages.txt"
+
+          echo "PVG_PROJECT=$project" >> "$GITHUB_ENV"
+          echo "Package list:"
+          cat "$project/module/hidden_packages.txt"
+
+      - name: Build helper DEX and native library
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PVG_PROJECT"
+          gradle --no-daemon --stacktrace :helper:assembleRelease
+
+      - name: Package flashable module
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PVG_PROJECT"
+          bash scripts/package-module.sh
+          zip -T build/dist/PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64-v0.1.0.zip
+
+      - name: Upload installable module
+        uses: actions/upload-artifact@v4
+        with:
+          name: PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64
+          path: ${{ runner.temp }}/PackageVisibilityGuard-src/build/dist/*.zip
+          if-no-files-found: error
+          retention-days: 14

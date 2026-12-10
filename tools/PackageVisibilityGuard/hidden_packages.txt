@@ -1,0 +1,6 @@
+# One third-party package name per line.
+# Example:
+# com.example.bank
+# com.example.social
+#
+# You can also paste comma-separated package names into the workflow input.
