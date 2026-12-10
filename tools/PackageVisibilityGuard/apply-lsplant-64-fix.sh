@@ -23,7 +23,7 @@ set_target_properties(lsplant::lsplant PROPERTIES
 if cmake.count(old) != 1:
     raise SystemExit("Expected one LSPlant C++ module injection block; refusing unsafe patch")
 cmake = cmake.replace(old, "")
-cmake = cmake.replace("set_target_properties(visibilityguard PROPERTIES CXX_SCAN_FOR_MODULES ON)\\n", "")
+cmake = "\\n".join(line for line in cmake.splitlines() if line.strip() != "set_target_properties(visibilityguard PROPERTIES CXX_SCAN_FOR_MODULES ON)") + "\\n"
 if "CXX_SCAN_FOR_MODULES" in cmake or "LSPLANT_MODULES" in cmake:
     raise SystemExit("LSPlant C++ module configuration remains after patch")
 
