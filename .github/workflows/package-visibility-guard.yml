@@ -121,7 +121,8 @@ jobs:
 
           cp "$lsplant_so" "$work/zygisk/liblsplant.so"
 
-          ndk_libcxx="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK root is not set}}"
+          ndk_libcxx="$sdk_root/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
           if readelf -d "$work/zygisk/liblsplant.so" | grep -q 'Shared library: \[libc++_shared.so\]'; then
             [[ -s "$ndk_libcxx" ]] || {
               echo "liblsplant.so needs libc++_shared.so, but the NDK runtime was not found." >&2
