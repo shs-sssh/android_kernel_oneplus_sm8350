@@ -1,7 +1,7 @@
-ui_print "- Package Visibility Guard 0.1.0"
-ui_print "- Configure package names after installation."
-ui_print "- Edit /data/adb/modules/package_visibility_guard/hidden_packages.txt"
-ui_print "- Add one exact package name per line, then reboot."
+ui_print "- Package Visibility Guard 0.3.0"
+ui_print "- Target packages are hidden from third-party callers."
+ui_print "- Edit hidden_packages.txt and save; inotify reloads it automatically."
+ui_print "- No reboot or manual reload command is required."
 
 [ -s "$MODPATH/zygisk/arm64-v8a.so" ] || abort "Missing arm64 Zygisk library."
 [ -s "$MODPATH/hooker.dex" ] || abort "Missing helper DEX."

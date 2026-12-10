@@ -1,28 +1,23 @@
 # Package Visibility Guard
 
-Independent Zygisk module source for Android 17 / arm64-v8a.
+Independent Zygisk module for Android 17 / LineageOS, arm64-v8a.
 
 ## Build from GitHub Actions
 
-Open **Actions → Build Package Visibility Guard → Run workflow**. No package names are needed at build time. The workflow only compiles and packages the module, then uploads the flashable ZIP as an artifact.
+Open **Actions → Build Package Visibility Guard → Run workflow**. No package names are needed at build time. The workflow compiles and packages the flashable ZIP as an artifact.
 
 ## Configure after installation
 
 1. Flash the ZIP in SukiSU and enable the module.
-2. After the module is installed, edit this file on the device:
+2. Edit this file on the device:
 
    `/data/adb/modules/package_visibility_guard/hidden_packages.txt`
 
-3. Add one exact third-party package name per line, for example:
+3. Add one exact third-party package name per line, then save.
 
-   ```text
-   com.example.bank
-   com.example.social
-   ```
+The module watches its own module directory with Linux `inotify`. Its listener blocks in the kernel while idle: no periodic polling and no timer wakeups. A completed in-place save or atomic file replacement triggers a reload. The new immutable package-list snapshot is then used by subsequent PackageManager filtering calls. Changes do not require a reboot, app restart, or manual reload command.
 
-4. Save the file and reboot. The Zygisk module reads the list while `system_server` starts. Changes are not hot-reloaded.
-
-Blank lines and lines beginning with `#` are ignored. The repository's `hidden_packages.txt` is only an empty template copied into the installable ZIP; the list is configured on the device after flashing.
+Use an empty file to clear the list. Do not delete the file; edit it in place or save it through an editor that atomically replaces it. Blank lines and lines beginning with `#` are ignored.
 
 ## Intended behavior
 
@@ -30,5 +25,8 @@ Blank lines and lines beginning with `#` are ignored. The repository's `hidden_p
 - A listed package remains visible to itself.
 - System callers are exempt.
 - The feature is installed in `system_server`; ordinary app processes do not retain the module library.
+- The hook targets LineageOS Android 17 `AppsFilterBase.shouldFilterApplication()` and `canQueryPackage()`.
 
-The hook targets LineageOS Android 17 `AppsFilterBase.shouldFilterApplication()` and `canQueryPackage()`. It is a source prototype, not a device-verified release. A successful CI build confirms compilation and packaging only, not runtime compatibility or detection resistance.
+## Limitations
+
+A successful CI build confirms compilation and packaging only. Runtime behavior must still be verified on the target Android 17 / LineageOS device. Android framework updates may change the hooked method signatures. Package visibility filtering does not eliminate every indirect inference channel, and packages sharing a UID share Android's UID-level visibility identity.

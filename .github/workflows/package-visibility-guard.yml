@@ -66,11 +66,12 @@ jobs:
           unzip -q "$archive" -d "$extract_root"
           project="$extract_root/PackageVisibilityGuard-src"
 
-          # The ZIP contains an empty template. Package names are added by the
-          # user on the device after installation, not supplied at build time.
           cp "$source_dir/hidden_packages.txt" "$project/module/hidden_packages.txt"
           cp "$source_dir/module-customize.sh" "$project/module/customize.sh"
           chmod 0755 "$project/module/customize.sh"
+
+          echo "Applying event-driven inotify reload support..."
+          base64 --decode "$source_dir/inotify-live-reload.patch.gz.b64" | gzip -dc | patch --batch -p1 -d "$extract_root"
           bash "$source_dir/apply-lsplant-64-fix.sh" "$project"
 
           while IFS= read -r package_name; do
@@ -98,7 +99,7 @@ jobs:
           set -euo pipefail
           cd "$PVG_PROJECT"
           bash scripts/package-module.sh
-          zip -T build/dist/PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64-v0.1.0.zip
+          zip -T build/dist/PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64-v0.3.0.zip
 
       - name: Upload installable module
         uses: actions/upload-artifact@v4
