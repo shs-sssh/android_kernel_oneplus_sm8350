@@ -1,6 +1,12 @@
 name: Build Package Visibility Guard
 
 on:
+  push:
+    branches:
+      - lineage-24.0
+    paths:
+      - ".github/workflows/package-visibility-guard.yml"
+      - "tools/PackageVisibilityGuard/**"
   workflow_dispatch:
 
 permissions:
@@ -65,6 +71,7 @@ jobs:
           cp "$source_dir/hidden_packages.txt" "$project/module/hidden_packages.txt"
           cp "$source_dir/module-customize.sh" "$project/module/customize.sh"
           chmod 0755 "$project/module/customize.sh"
+          bash "$source_dir/apply-lsplant-64-fix.sh" "$project"
 
           while IFS= read -r package_name; do
             [[ -z "$package_name" || "$package_name" == \#* ]] && continue
