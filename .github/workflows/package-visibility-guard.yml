@@ -52,7 +52,7 @@ jobs:
           source_dir="tools/PackageVisibilityGuard"
           encoded="$RUNNER_TEMP/pvg-source.zip.b64"
           archive="$RUNNER_TEMP/pvg-source.zip"
-          project="$RUNNER_TEMP/PackageVisibilityGuard-src"
+          extract_root="$RUNNER_TEMP/pvg-unpack"
 
           : > "$encoded"
           for part in "$source_dir"/source.zip.b64.*; do
@@ -62,10 +62,10 @@ jobs:
 
           base64 --decode "$encoded" > "$archive"
           unzip -t "$archive"
-          rm -rf "$project"
-          mkdir -p "$project"
-          unzip -q "$archive" -d "$project"
-          project="$project/PackageVisibilityGuard-src"
+          rm -rf "$extract_root"
+          mkdir -p "$extract_root"
+          unzip -q "$archive" -d "$extract_root"
+          project="$extract_root/PackageVisibilityGuard-src"
 
           cp "$source_dir/hidden_packages.txt" "$project/module/hidden_packages.txt"
           if [[ -n "$HIDDEN_PACKAGES_CSV" ]]; then
@@ -107,6 +107,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: PackageVisibilityGuard-SukiSU-Zygisk-Android17-arm64
-          path: ${{ runner.temp }}/PackageVisibilityGuard-src/build/dist/*.zip
+          path: ${{ env.PVG_PROJECT }}/build/dist/*.zip
           if-no-files-found: error
           retention-days: 14
