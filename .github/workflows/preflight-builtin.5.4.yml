@@ -145,10 +145,11 @@ jobs:
           grep -Fq 'handle_selinux_setprocattr' "$KERNEL/security/selinux/hooks.c"
           ! grep -Fq 'extern bool ksu_selinux_hide_enabled' "$KERNEL/security/selinux/selinuxfs.c"
 
-          # Cmdline 只接入 Linux 5.4 的 /proc/cmdline；同时检查换行与分配失败回退。
+          # Cmdline 只接入 Linux 5.4 的 /proc/cmdline；分配失败时不得回退真实启动参数。
           grep -Fq 'static_branch_likely(&susfs_is_fake_cmdline_or_bootconfig_buffer_set)' "$KERNEL/fs/proc/cmdline.c"
-          grep -Fq 'if (!susfs_spoof_cmdline_or_bootconfig(m))' "$KERNEL/fs/proc/cmdline.c"
-          grep -Fq 'bool susfs_spoof_cmdline_or_bootconfig(struct seq_file *m)' "$KERNEL/fs/susfs.c"
+          grep -Fq 'susfs_spoof_cmdline_or_bootconfig(m);' "$KERNEL/fs/proc/cmdline.c"
+          ! grep -Fq 'if (!susfs_spoof_cmdline_or_bootconfig(m))' "$KERNEL/fs/proc/cmdline.c"
+          grep -Fq 'void susfs_spoof_cmdline_or_bootconfig(struct seq_file *m)' "$KERNEL/fs/susfs.c"
           grep -Fq "while (len && (buf[len - 1] == '\\n' || buf[len - 1] == '\\r'))" "$KERNEL/fs/susfs.c"
           grep -Fq 'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.yml"
           ! grep -Fq 'diff --git a/fs/proc/bootconfig.c' "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.patch"
