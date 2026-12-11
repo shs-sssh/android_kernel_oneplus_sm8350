@@ -1,4 +1,4 @@
-# 修改时间：2026-12-09 23:50:48 +08:00
+# 修改时间：2026-12-11 08:57:30 +08:00
 #
 # 功能说明（按 SukiSU 管理器显示名称编号）
 # [01] SuS 路径支持：路径解析识别 SUS_PATH，目录枚举过滤标记目录项。
@@ -10,7 +10,7 @@
 # [06] SUS Map 支持：过滤 maps、smaps、map_files 等映射信息，并限制对应映射的远程读取。
 # [07] 开放重定向支持：在路径解析、open、O_PATH、readlink 等路径按规则重定向。
 # [08] 欺骗 uname 支持：伪装 uname 返回的 Kernel Release 和 Kernel Version。
-# [09] 欺骗 Cmdline/Bootconfig：有设置接口，但未接入 /proc/cmdline 和 /proc/bootconfig 读取出口。
+# [09] 欺骗 Cmdline：向 /proc/cmdline 返回自定义启动参数，对读取该接口的所有进程生效。
 # [10] 日志记录支持：控制 SUSFS 内核日志。
 # [11] 隐藏 KSU SuSFS 符号：在 /proc/kallsyms 输出阶段过滤 KSU/SUSFS 符号。
 # [12] 优先级 UID 过滤：在 priority/ioprio 接口过滤指定 UID，由 package observer 刷新 UID 表。
@@ -21,7 +21,7 @@
 # [17] 内核辅助接口：接入 init.rc、vfs_fstat、input_event、reboot、setresuid；ZRAM 默认使用 LZ4。
 #
 # 与 Linux 5.10 Android 12 SUSFS 适配基线的差异
-# [01] Cmdline/Bootconfig：5.10 通过 fs/proc/bootconfig.c 接入实际输出；当前 5.4 补丁只有设置接口，未接入读取出口。
+# [01] Cmdline：5.10 基线接入 bootconfig.c；本 5.4 适配接入 cmdline.c，沿用上游配置名但不添加 bootconfig 接口。
 # [02] AVC 日志欺骗：5.10 在 security/selinux/avc.c 接入 avc_audit_post_callback()；当前 5.4 SUSFS 实现未接通，SukiSU 内置 Kprobe 是独立实现。
 # [03] 符号隐藏：5.10 在 scripts/kallsyms.c 和 scripts/link-vmlinux.sh 构建阶段过滤；当前 5.4 在 kernel/kallsyms.c 的 /proc/kallsyms 输出阶段过滤。
 # [04] Kstat：5.10 与当前 5.4 的 fstat 接入位置不同；5.4 使用 vfs_statx_fd() 的 VFS 后置处理适配。
@@ -1042,6 +1042,33 @@ diff --git a/fs/proc/base.c b/fs/proc/base.c
 
 
 
+diff --git a/fs/proc/cmdline.c b/fs/proc/cmdline.c
+--- a/fs/proc/cmdline.c
++++ b/fs/proc/cmdline.c
+@@ -3,9 +3,22 @@
+ #include <linux/init.h>
+ #include <linux/proc_fs.h>
+ #include <linux/seq_file.h>
++#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
++#include <linux/jump_label.h>
++extern struct static_key_false susfs_is_fake_cmdline_or_bootconfig_buffer_set;
++extern bool susfs_spoof_cmdline_or_bootconfig(struct seq_file *m);
++#endif
+ 
+ static int cmdline_proc_show(struct seq_file *m, void *v)
+ {
++#ifdef CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
++	if (static_branch_likely(&susfs_is_fake_cmdline_or_bootconfig_buffer_set)) {
++		if (!susfs_spoof_cmdline_or_bootconfig(m))
++			seq_puts(m, saved_command_line);
++		seq_putc(m, '\n');
++		return 0;
++	}
++#endif
+ 	seq_puts(m, saved_command_line);
+ 	seq_putc(m, '\n');
+ 	return 0;
+
 diff --git a/fs/proc/fd.c b/fs/proc/fd.c
 --- a/fs/proc/fd.c
 +++ b/fs/proc/fd.c
@@ -1513,7 +1540,7 @@ diff --git a/fs/susfs.c b/fs/susfs.c
 new file mode 100644
 --- /dev/null
 +++ b/fs/susfs.c
-@@ -0,0 +0,2604 @@
+@@ -0,0 +0,2609 @@
 +#include <linux/version.h>
 +#include <linux/cred.h>
 +#include <linux/fs.h>
@@ -2960,19 +2987,24 @@ new file mode 100644
 +	}
 +}
 +
-+void susfs_spoof_cmdline_or_bootconfig(struct seq_file *m) {
++bool susfs_spoof_cmdline_or_bootconfig(struct seq_file *m) {
 +	unsigned seq;
 +	char *buf = (char *)kmalloc(SUSFS_FAKE_CMDLINE_OR_BOOTCONFIG_SIZE, GFP_KERNEL);
++	size_t len;
 +
 +	if (!buf) {
-+		return;
++		return false;
 +	}
 +	do {
 +		seq = read_seqbegin(&susfs_fake_cmdline_or_bootconfig_seqlock);
 +		strscpy(buf, fake_cmdline_or_bootconfig, SUSFS_FAKE_CMDLINE_OR_BOOTCONFIG_SIZE);
 +	} while (read_seqretry(&susfs_fake_cmdline_or_bootconfig_seqlock, seq));
++	len = strlen(buf);
++	while (len && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
++		buf[--len] = '\0';
 +	seq_puts(m, buf);
 +	kfree(buf);
++	return true;
 +}
 +#endif
 +
