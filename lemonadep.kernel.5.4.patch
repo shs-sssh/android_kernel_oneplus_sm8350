@@ -4046,7 +4046,13 @@ new file mode 100644
 +	return 0;
 +}
 +
++static void susfs_free_mark(struct fsnotify_mark *mark)
++{
++	kfree(mark);
++}
++
 +static const struct fsnotify_ops fsnotify_ops = {
++	.free_mark = susfs_free_mark,
 +#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
 +	.handle_inode_event = susfs_handle_sdcard_inode_event,
 +#else
