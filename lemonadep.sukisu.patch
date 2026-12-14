@@ -545,6 +545,8 @@ diff --git a/kernel/hook/setuid_hook.c b/kernel/hook/setuid_hook.c
  		return 0;
  	}
  
+# [06] SELinux rules.c 回退重写：撤销 legacy sepolicy patching 的替代实现，恢复原有 5.4 policydb 更新路径。
+# 来源：huaiding230-code/SukiSU-Nova commit 035e5b61ce4f031a767a63ece7cb5343bc60a918，仅取 kernel/selinux/rules.c 变更，不包含 Kbuild 修改。
 diff --git a/kernel/selinux/rules.c b/kernel/selinux/rules.c
 --- a/kernel/selinux/rules.c
 +++ b/kernel/selinux/rules.c
