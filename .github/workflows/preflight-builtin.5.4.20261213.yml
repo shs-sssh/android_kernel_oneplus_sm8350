@@ -85,7 +85,7 @@ jobs:
       # 6. 检查 SukiSU / Linux 5.4 接口和 observer 适配
       - name: "6. Check SukiSU Linux 5.4 interfaces"
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
 
@@ -158,6 +158,13 @@ jobs:
           ! grep -Fq 'lemonadep.kernel.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
           grep -Fq 'lemonadep.sukisu.5.4.20261214.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
           ! grep -Fq 'lemonadep.sukisu.5.4.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
+          # 新 SukiSU 补丁必须是完整补丁：同时包含旧 5.4 基础适配和 UAPI v7 增量。
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.20261214.patch"
+          grep -Fq 'diff --git a/kernel/feature/sucompat.c' "$PATCH"
+          grep -Fq 'diff --git a/kernel/manager/pkg_observer.c' "$PATCH"
+          grep -Fq 'diff --git a/kernel/policy/uid_policy.c' "$PATCH"
+          grep -Fq 'KERNEL_SU_UAPI_VERSION = 7' "$KSU/kernel/include/uapi/supercall.h"
+          grep -Fq 'KSU_IOCTL_GET_UID_POLICY_SNAPSHOT' "$KSU/kernel/include/uapi/supercall.h"
           echo "SukiSU / Linux 5.4 接口及 observer 检查通过。"
 
       # 7. 检查 AK3 打包和上传流程
