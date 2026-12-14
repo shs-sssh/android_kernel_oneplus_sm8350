@@ -4116,7 +4116,7 @@ new file mode 100644
 +	susfs_fsnotify_group = fsnotify_alloc_group(&fsnotify_ops);
 +#endif
 +	if (IS_ERR(susfs_fsnotify_group)) {
-+		return PTR_ERR(g);
++		return PTR_ERR(susfs_fsnotify_group);
 +	}
 +
 +	ret = watch_one_dir(&susfs_watch_dir_data_media_0);
