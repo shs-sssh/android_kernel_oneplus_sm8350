@@ -85,7 +85,7 @@ jobs:
       # 6. 检查 SukiSU / Linux 5.4 接口和 observer 适配
       - name: "6. Check SukiSU Linux 5.4 interfaces"
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
 
