@@ -28,12 +28,12 @@ jobs:
         shell: bash
     steps:
       - name: "1. Checkout Patch Repository"
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 1
 
       - name: "2. Checkout Linux 5.4 Kernel Source"
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7.0.1
         with:
           repository: LineageOS/android_kernel_oneplus_sm8350
           ref: lineage-24.0
