@@ -51,15 +51,37 @@ jobs:
           cd kernel_source
           patch --batch --forward --fuzz=0 -p1 < "${GITHUB_WORKSPACE}/lemonadep.kernel.5.4.20261213.patch"
 
-      # 6. 从官方仓库拉取 builtin-new 最新 SukiSU 源码
-      - name: "6. Integrate SukiSU builtin-new"
+      # 6. 优先拉取 ShirkNeko/SukiSU builtin 固定提交，主站失败时切换 Codeberg
+      - name: "6. Integrate SukiSU builtin"
         run: |
           set -euo pipefail
           KSU="${GITHUB_WORKSPACE}/kernel_source/KernelSU"
+          KSU_COMMIT="5803ed42d1076c18fd4a9a2f8affa24a5fd0876a"
+          KSU_SOURCES=(
+            "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
+            "https://codeberg.org/ShirkNeko/SukiSU.git"
+          )
           git init "$KSU"
-          git -C "$KSU" remote add origin "https://github.com/SukiSU-Nova/SukiSU-Nova.git"
-          git -C "$KSU" fetch --depth=1 origin "refs/heads/builtin-new"
-          git -C "$KSU" checkout --detach FETCH_HEAD
+          FETCHED=false
+          for KSU_SOURCE in "${KSU_SOURCES[@]}"; do
+            echo "Trying SukiSU source: $KSU_SOURCE"
+            if git -C "$KSU" fetch --no-tags --depth=1 "$KSU_SOURCE" "$KSU_COMMIT"; then
+              FETCHED_COMMIT="$(git -C "$KSU" rev-parse FETCH_HEAD)"
+              if [[ "$FETCHED_COMMIT" == "$KSU_COMMIT" ]]; then
+                git -C "$KSU" checkout --detach FETCH_HEAD
+                echo "Using SukiSU commit $KSU_COMMIT from $KSU_SOURCE"
+                FETCHED=true
+                break
+              fi
+              echo "Fetched unexpected commit $FETCHED_COMMIT from $KSU_SOURCE"
+            else
+              echo "SukiSU source failed: $KSU_SOURCE"
+            fi
+          done
+          if [[ "$FETCHED" != true ]]; then
+            echo "::error::Unable to fetch pinned SukiSU commit $KSU_COMMIT from either source."
+            exit 1
+          fi
           cd "$KSU"
           patch --batch --forward --fuzz=0 -p1 < "${GITHUB_WORKSPACE}/lemonadep.sukisu.5.4.20261214.patch"
           cd "${GITHUB_WORKSPACE}/kernel_source"
@@ -123,14 +145,14 @@ jobs:
           git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3
           git -C AnyKernel3 checkout --detach 60340c301ced9c923e02f05f1dd435c2f84d63c4
           cp "${GITHUB_WORKSPACE}/out/arch/arm64/boot/Image" AnyKernel3/Image
-          sed -i 's/^kernel[.]string=.*/kernel.string=SukiSU official builtin-new + SUSFS Linux 5.4 for OnePlus 9 Pro/' AnyKernel3/anykernel.sh
+          sed -i 's/^kernel[.]string=.*/kernel.string=ShirkNeko SukiSU builtin + SUSFS Linux 5.4 for OnePlus 9 Pro/' AnyKernel3/anykernel.sh
           cd AnyKernel3
-          zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-builtin-new.zip" * -x README.md '*placeholder'
+          zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-builtin.zip" * -x README.md '*placeholder'
 
       # 9. 上传构建产物
       - name: "9. Upload Linux 5.4 Kernel Artifact"
         uses: actions/upload-artifact@v7
         with:
           name: SukiSU-SUSFS-Image-5.4
-          path: SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-builtin-new.zip
+          path: SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-builtin.zip
           archive: false
