@@ -87,7 +87,6 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rc=$?; echo "::error::Interface assertion failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})"' ERR
-          set -x
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
 
@@ -165,7 +164,7 @@ jobs:
           grep -Fq 'diff --git a/kernel/feature/sucompat.c' "$PATCH"
           grep -Fq 'diff --git a/kernel/manager/pkg_observer.c' "$PATCH"
           grep -Fq 'diff --git a/kernel/policy/uid_policy.c' "$PATCH"
-          grep -Fq 'KERNEL_SU_UAPI_VERSION = 7' "$KSU/kernel/include/uapi/supercall.h"
+          grep -Fq '#define KERNEL_SU_UAPI_VERSION 7' "$KSU/kernel/include/uapi/supercall.h"
           grep -Fq 'KSU_IOCTL_GET_UID_POLICY_SNAPSHOT' "$KSU/kernel/include/uapi/supercall.h"
           echo "SukiSU / Linux 5.4 接口及 observer 检查通过。"
 
