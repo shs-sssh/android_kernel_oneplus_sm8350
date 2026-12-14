@@ -7,7 +7,7 @@ on:
       - lineage-24.0
     paths:
       - 'lemonadep.kernel.5.4.20261213.patch'
-      - 'lemonadep.sukisu.5.4.patch'
+      - 'lemonadep.sukisu.5.4.20261214.patch'
       - '.github/workflows/lemonadep.builtin.5.4.20261213.yml'
       - '.github/workflows/preflight-builtin.5.4.20261213.yml'
 
@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
-          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.patch"
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.20261214.patch"
           cd "$KSU"
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH"
@@ -154,9 +154,10 @@ jobs:
           grep -Fq 'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
           ! grep -Fq 'diff --git a/fs/proc/bootconfig.c' "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.20261213.patch"
 
-          # 确认两个新补丁文件没有误引用旧版文件名。
+          # 确认主工作流使用新建的 SukiSU 补丁，且没有残留旧补丁路径。
           ! grep -Fq 'lemonadep.kernel.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
-          ! grep -Fq 'lemonadep.sukisu.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
+          grep -Fq 'lemonadep.sukisu.5.4.20261214.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
+          ! grep -Fq 'lemonadep.sukisu.5.4.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
           echo "SukiSU / Linux 5.4 接口及 observer 检查通过。"
 
       # 7. 检查 AK3 打包和上传流程
@@ -170,7 +171,7 @@ jobs:
           workflow = Path(sys.argv[1]).read_text()
           required = [
               "lemonadep.kernel.5.4.20261213.patch",
-              "lemonadep.sukisu.5.4.patch",
+              "lemonadep.sukisu.5.4.20261214.patch",
               "git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3",
               "git -C AnyKernel3 checkout --detach 60340c301ced9c923e02f05f1dd435c2f84d63c4",
               'cp "${GITHUB_WORKSPACE}/out/arch/arm64/boot/Image" AnyKernel3/Image',
