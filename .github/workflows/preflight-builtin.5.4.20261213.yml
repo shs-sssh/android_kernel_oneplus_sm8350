@@ -86,6 +86,8 @@ jobs:
       - name: "6. Check SukiSU Linux 5.4 interfaces"
         run: |
           set -euo pipefail
+          trap 'rc=$?; echo "::error::Interface assertion failed at line ${LINENO}: ${BASH_COMMAND} (exit ${rc})"' ERR
+          set -x
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
 
