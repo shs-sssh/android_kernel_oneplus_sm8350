@@ -7,7 +7,7 @@ on:
       - lineage-24.0
     paths:
       - 'lemonadep.kernel.5.4.20261213.patch'
-      - 'lemonadep.sukisu.5.4.20261214.patch'
+      - 'lemonadep.sukisu.5.4.patch'
       - '.github/workflows/lemonadep.builtin.5.4.20261213.yml'
       - '.github/workflows/preflight-builtin.5.4.20261213.yml'
 
@@ -51,19 +51,15 @@ jobs:
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH"
 
-      # 4. 从 Codeberg 拉取主工作流锁定的 SukiSU d8aafb 源码
-      - name: "4. Checkout SukiSU d8aafb from Codeberg"
+      # 4. 从 GitHub 拉取主工作流锁定的 builtin-8447 SukiSU 源码
+      - name: "4. Checkout SukiSU builtin-8447 from GitHub"
         run: |
           set -euo pipefail
-          EXPECTED=d8aafb76eeef070dad2dc39161ddf922545fce90
+          EXPECTED=035e5b61ce4f031a767a63ece7cb5343bc60a918
           KSU="$GITHUB_WORKSPACE/kernel_source/KernelSU"
           git init -q "$KSU"
-          PRIMARY_URL="https://codeberg.org/ShirkNeko/SukiSU.git"
-          FALLBACK_URL="https://git.zako.shirkneko.top:20004/shirkneko/SukiSU.git"
-          if ! git -C "$KSU" fetch --quiet --depth=1 "$PRIMARY_URL" "$EXPECTED"; then
-            echo "::warning::Codeberg fetch failed; falling back to the legacy SukiSU repository."
-            git -C "$KSU" fetch --quiet --depth=1 "$FALLBACK_URL" "$EXPECTED"
-          fi
+          git -C "$KSU" remote add origin https://github.com/huaiding230-code/SukiSU-Nova.git
+          git -C "$KSU" fetch --quiet --depth=1 origin refs/heads/builtin-8447
           git -C "$KSU" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$KSU" rev-parse HEAD)" = "$EXPECTED"
 
@@ -73,7 +69,7 @@ jobs:
           set -euo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
-          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.20261214.patch"
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.patch"
           cd "$KSU"
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH"
@@ -155,17 +151,15 @@ jobs:
           grep -Fq 'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
           ! grep -Fq 'diff --git a/fs/proc/bootconfig.c' "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.20261213.patch"
 
-          # 确认主工作流使用新建的 SukiSU 补丁，且没有残留旧补丁路径。
+          # 确认主工作流使用仓库现有的 Linux 5.4 SukiSU 补丁。
           ! grep -Fq 'lemonadep.kernel.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
-          grep -Fq 'lemonadep.sukisu.5.4.20261214.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
-          ! grep -Fq 'lemonadep.sukisu.5.4.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
-          # 新 SukiSU 补丁必须是完整补丁：同时包含旧 5.4 基础适配和 UAPI v7 增量。
-          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.20261214.patch"
+          grep -Fq 'lemonadep.sukisu.5.4.patch' "$GITHUB_WORKSPACE/.github/workflows/lemonadep.builtin.5.4.20261213.yml"
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.patch"
           grep -Fq 'diff --git a/kernel/feature/sucompat.c' "$PATCH"
           grep -Fq 'diff --git a/kernel/manager/pkg_observer.c' "$PATCH"
-          grep -Fq 'diff --git a/kernel/policy/uid_policy.c' "$PATCH"
-          grep -Fq '#define KERNEL_SU_UAPI_VERSION 7' "$KSU/kernel/include/uapi/supercall.h"
-          grep -Fq 'KSU_IOCTL_GET_UID_POLICY_SNAPSHOT' "$KSU/kernel/include/uapi/supercall.h"
+          grep -Fq 'diff --git a/kernel/hook/setuid_hook.c' "$PATCH"
+          grep -Fq '#define KERNEL_SU_UAPI_VERSION 6' "$KSU/uapi/supercall.h"
+          grep -Fq 'KSU_IOCTL_LOOKUP_SYMBOLS' "$KSU/uapi/supercall.h"
           echo "SukiSU / Linux 5.4 接口及 observer 检查通过。"
 
       # 7. 检查 AK3 打包和上传流程
@@ -179,14 +173,14 @@ jobs:
           workflow = Path(sys.argv[1]).read_text()
           required = [
               "lemonadep.kernel.5.4.20261213.patch",
-              "lemonadep.sukisu.5.4.20261214.patch",
+              "lemonadep.sukisu.5.4.patch",
               "git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3",
               "git -C AnyKernel3 checkout --detach 60340c301ced9c923e02f05f1dd435c2f84d63c4",
               'cp "${GITHUB_WORKSPACE}/out/arch/arm64/boot/Image" AnyKernel3/Image',
-              'zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-d8aafb.zip"',
+              'zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-builtin-8447.zip"',
               "uses: actions/upload-artifact@v7",
               "name: SukiSU-SUSFS-Image-5.4",
-              "path: SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-d8aafb.zip",
+              "path: SukiSU-SUSFS-Kernel-Lineage-OP9P-5.4-builtin-8447.zip",
           ]
           positions = [workflow.find(item) for item in required]
           missing = [item for item, pos in zip(required, positions) if pos < 0]
