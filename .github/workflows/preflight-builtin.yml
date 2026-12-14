@@ -1,4 +1,4 @@
-name: preflight-builtin-5.4-20261213.yml
+name: preflight-builtin.yml
 
 on:
   workflow_dispatch:
@@ -6,16 +6,16 @@ on:
     branches:
       - lineage-24.0
     paths:
-      - 'lemonadep.kernel.5.4.20261213.patch'
-      - 'lemonadep.sukisu.5.4.20261214.patch'
-      - '.github/workflows/lemonadep.builtin.5.4.20261213.yml'
-      - '.github/workflows/preflight-builtin.5.4.20261213.yml'
+      - 'lemonadep.kernel.patch'
+      - 'lemonadep.sukisu.patch'
+      - '.github/workflows/lemonadep.builtin.yml'
+      - '.github/workflows/preflight-builtin.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: builtin-preflight-5.4-20261213-${{ github.ref }}
+  group: builtin-preflight-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -44,8 +44,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/kernel_source"
-          patch --dry-run --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.20261213.patch"
-          patch --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.20261213.patch"
+          patch --dry-run --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/lemonadep.kernel.patch"
+          patch --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/lemonadep.kernel.patch"
 
       - name: "4. Checkout ShirkNeko SukiSU builtin"
         run: |
@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           KERNEL="$GITHUB_WORKSPACE/kernel_source"
           KSU="$KERNEL/KernelSU"
-          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.5.4.20261214.patch"
+          PATCH="$GITHUB_WORKSPACE/lemonadep.sukisu.patch"
           cd "$KSU"
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$PATCH"
           patch --batch --forward --fuzz=0 -p1 < "$PATCH"
