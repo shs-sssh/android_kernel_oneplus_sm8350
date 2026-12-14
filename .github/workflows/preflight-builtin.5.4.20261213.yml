@@ -47,16 +47,14 @@ jobs:
           patch --dry-run --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.20261213.patch"
           patch --batch --forward --fuzz=0 -p1 < "$GITHUB_WORKSPACE/lemonadep.kernel.5.4.20261213.patch"
 
-      - name: "4. Checkout SukiSU builtin-8447"
+      - name: "4. Checkout official SukiSU builtin-new"
         run: |
           set -euo pipefail
-          EXPECTED=035e5b61ce4f031a767a63ece7cb5343bc60a918
           KSU="$GITHUB_WORKSPACE/kernel_source/KernelSU"
           git init -q "$KSU"
-          git -C "$KSU" remote add origin https://github.com/huaiding230-code/SukiSU-Nova.git
-          git -C "$KSU" fetch --quiet --depth=1 origin refs/heads/builtin-8447
+          git -C "$KSU" remote add origin https://github.com/SukiSU-Nova/SukiSU-Nova.git
+          git -C "$KSU" fetch --quiet --depth=1 origin refs/heads/builtin-new
           git -C "$KSU" checkout --quiet --detach FETCH_HEAD
-          test "$(git -C "$KSU" rev-parse HEAD)" = "$EXPECTED"
 
       - name: "5. Apply SukiSU Linux 5.4 patch and integrate Kbuild"
         run: |
@@ -72,4 +70,4 @@ jobs:
           sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
       - name: "6. Preflight Result"
-        run: echo "Linux 5.4 kernel patch and SukiSU builtin-8447 patch applied successfully."
+        run: echo "Linux 5.4 kernel patch and official SukiSU builtin-new patch applied successfully."
