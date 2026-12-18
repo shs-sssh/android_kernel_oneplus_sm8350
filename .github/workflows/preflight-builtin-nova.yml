@@ -100,7 +100,42 @@ jobs:
             echo "Verified ${config}=y"
           done
 
-          if ! grep -q '^# CONFIG_KPM is not set "$OUT/.config"; then
+          if ! grep -q '^# CONFIG_KPM is not set
+            echo "::error::KPM must remain disabled."
+            grep -E '^(CONFIG_KPM=|# CONFIG_KPM is not set)' "$OUT/.config" || true
+            exit 1
+          fi
+          echo "Verified CONFIG_KPM is disabled."
+
+          if ! grep -q '^# CONFIG_LOCALVERSION_AUTO is not set
+            echo "::error::LOCALVERSION_AUTO must remain disabled."
+            exit 1
+          fi
+
+      - name: "7. Preflight Result"
+        run: echo "Linux 5.4 kernel patch and SukiSU-Nova builtin configuration verified successfully."
+ "$OUT/.config"; then
+            echo "::error::KPM must remain disabled."
+            grep -E '^(CONFIG_KPM=|# CONFIG_KPM is not set)' "$OUT/.config" || true
+            exit 1
+          fi
+          echo "Verified CONFIG_KPM is disabled."
+
+          if ! grep -q '^# CONFIG_LOCALVERSION_AUTO is not set "$OUT/.config"; then
+            echo "::error::LOCALVERSION_AUTO must remain disabled."
+            exit 1
+          fi
+
+      - name: "7. Preflight Result"
+        run: echo "Linux 5.4 kernel patch and SukiSU-Nova builtin configuration verified successfully."
+ "$OUT/.config"; then
+            echo "::error::LOCALVERSION_AUTO must remain disabled."
+            exit 1
+          fi
+
+      - name: "7. Preflight Result"
+        run: echo "Linux 5.4 kernel patch and SukiSU-Nova builtin configuration verified successfully."
+ "$OUT/.config"; then
             echo "::error::KPM must remain disabled."
             grep -E '^(CONFIG_KPM=|# CONFIG_KPM is not set)' "$OUT/.config" || true
             exit 1
