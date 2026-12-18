@@ -1542,7 +1542,7 @@ diff --git a/fs/susfs.c b/fs/susfs.c
 new file mode 100644
 --- /dev/null
 +++ b/fs/susfs.c
-@@ -0,0 +1,2612 @@
+@@ -0,0 +1,2630 @@
 +#include <linux/version.h>
 +#include <linux/cred.h>
 +#include <linux/fs.h>
@@ -1573,6 +1573,7 @@ new file mode 100644
 +#include <linux/string.h>
 +#include <linux/hash.h>
 +#include <linux/susfs.h>
++#include <asm/barrier.h>
 +#include "fuse/fuse_i.h"
 +#include "mount.h"
 +
@@ -1774,6 +1775,9 @@ new file mode 100644
 +DEFINE_STATIC_SRCU(susfs_srcu_sus_path_loop);
 +static DEFINE_MUTEX(susfs_mutex_lock_sus_path);
 +static LIST_HEAD(LH_SUS_PATH_LOOP);
++
++/* Indicates whether any SUS_PATH_LOOP entry has been configured. */
++static bool susfs_sus_path_loop_configured;
 +const struct qstr susfs_fake_qstr_name = QSTR_INIT("..5.u.S", 7); // used to re-test the dcache lookup, make sure you don't have file named like this!!
 +
 +void susfs_add_sus_path(void __user **user_info) {
@@ -1853,6 +1857,7 @@ new file mode 100644
 +	INIT_LIST_HEAD(&new_list->list);
 +	mutex_lock(&susfs_mutex_lock_sus_path);
 +	list_add_tail_rcu(&new_list->list, &LH_SUS_PATH_LOOP);
++	smp_store_release(&susfs_sus_path_loop_configured, true);
 +	mutex_unlock(&susfs_mutex_lock_sus_path);
 +	SUSFS_LOGI("target_pathname: '%s', is successfully added to LH_SUS_PATH_LOOP\n", new_list->target_pathname);
 +	info.err = 0;
@@ -1863,13 +1868,26 @@ new file mode 100644
 +	SUSFS_LOGI("CMD_SUSFS_ADD_SUS_PATH_LOOP -> ret: %d\n", info.err);
 +}
 +
-+static void susfs_run_sus_path_loop(void) {
++bool susfs_has_sus_path_loop(void)
++{
++	return smp_load_acquire(&susfs_sus_path_loop_configured);
++}
++
++static void susfs_run_sus_path_loop(void)
++{
 +	struct st_susfs_sus_path_list *cursor = NULL;
 +	struct path path;
 +	struct inode *inode;
 +	struct fuse_inode *fi = NULL;
-+	const struct cred *saved = override_creds(ksu_cred);
-+	int srcu_idx = srcu_read_lock(&susfs_srcu_sus_path_loop);
++	const struct cred *saved;
++	int srcu_idx;
++
++	/* Skip unnecessary work when no LOOP paths are configured. */
++	if (!susfs_has_sus_path_loop())
++		return;
++
++	saved = override_creds(ksu_cred);
++	srcu_idx = srcu_read_lock(&susfs_srcu_sus_path_loop);
 +
 +	list_for_each_entry_rcu(cursor, &LH_SUS_PATH_LOOP, list) {
 +		if (!kern_path(cursor->target_pathname, 0, &path))
