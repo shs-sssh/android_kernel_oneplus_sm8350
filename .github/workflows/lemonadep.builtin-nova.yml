@@ -47,26 +47,18 @@ jobs:
           cd kernel_source
           patch --batch --forward --fuzz=0 -p1 < "${GITHUB_WORKSPACE}/lemonadep.kernel.patch"
 
-      # 6. 直接签出用户维护的 SukiSU-Nova builtin 源码，不再应用 SukiSU 补丁
-      - name: "6. Checkout SukiSU-Nova builtin"
-        uses: actions/checkout@v7.0.1
-        with:
-          repository: shs-sssh/SukiSU-Nova
-          ref: builtin-lemonadep-lineage24
-          path: kernel_source/KernelSU
-          fetch-depth: 1
-
-      # 7. 将 SukiSU 内核目录接入 Linux 5.4 Kbuild
-      - name: "7. Integrate SukiSU-Nova Kbuild"
+      # 6. 拉取 SukiSU-Nova builtin 并接入 Linux 5.4 Kbuild
+      - name: "6. Checkout and Integrate SukiSU-Nova builtin"
         run: |
           set -euo pipefail
+          git clone --depth=1 --single-branch --branch builtin-lemonadep-lineage24 https://github.com/shs-sssh/SukiSU-Nova.git kernel_source/KernelSU
           cd "${GITHUB_WORKSPACE}/kernel_source"
           test -s KernelSU/kernel/Makefile
           ln -s ../KernelSU/kernel drivers/kernelsu
           sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
-      # 8. 配置并编译 Linux 5.4 内核（SukiSU-Nova + SUSFS）
-      - name: "8. Configure and Build Linux 5.4 Kernel Image"
+      # 7. 配置并编译 Linux 5.4 内核（SukiSU-Nova + SUSFS）
+      - name: "7. Configure and Build Linux 5.4 Kernel Image"
         run: |
           set -euo pipefail
           cd kernel_source
@@ -115,8 +107,8 @@ jobs:
 
           test -s "$IMAGE"
 
-      # 9. 打包普通内核 Image（不执行额外注入）
-      - name: "9. Pack Linux 5.4 AnyKernel3 ZIP"
+      # 8. 打包普通内核 Image（不执行额外注入）
+      - name: "8. Pack Linux 5.4 AnyKernel3 ZIP"
         run: |
           set -euo pipefail
           git clone https://github.com/huaiding230-code/AnyKernel3.git AnyKernel3
@@ -126,8 +118,8 @@ jobs:
           cd AnyKernel3
           zip -r9 "${GITHUB_WORKSPACE}/SukiSU-SUSFS-Lineage-OP9P-builtin.zip" * -x README.md '*placeholder'
 
-      # 10. 上传构建产物
-      - name: "10. Upload Linux 5.4 Kernel Artifact"
+      # 9. 上传构建产物
+      - name: "9. Upload Linux 5.4 Kernel Artifact"
         uses: actions/upload-artifact@v7
         with:
           name: SukiSU-SUSFS
