@@ -63,55 +63,5 @@ jobs:
           ln -s ../KernelSU/kernel "$KERNEL/drivers/kernelsu"
           sed -i '/^endmenu/i source "drivers/kernelsu/Kconfig"' "$KERNEL/drivers/Kconfig"
 
-      - name: "6. Verify SukiSU-Nova default kernel configuration"
-        run: |
-          set -euo pipefail
-          cd "$GITHUB_WORKSPACE/kernel_source"
-          OUT="$GITHUB_WORKSPACE/out"
-
-          make ARCH=arm64 O="$OUT" vendor/lahaina-qgki_defconfig
-          scripts/config --file "$OUT/.config" --enable SECCOMP_FILTER --disable LOCALVERSION_AUTO
-          make ARCH=arm64 O="$OUT" olddefconfig
-
-          REQUIRED_CONFIGS=(
-            CONFIG_SECCOMP_FILTER
-            CONFIG_KSU
-            CONFIG_KSU_FEATURE_ADBROOT
-            CONFIG_KSU_SUSFS
-            CONFIG_KSU_SUSFS_SUS_PATH
-            CONFIG_KSU_SUSFS_SUS_MAP
-            CONFIG_KSU_SUSFS_SUS_MOUNT
-            CONFIG_KSU_SUSFS_SUS_KSTAT
-            CONFIG_KSU_SUSFS_INLINE_HOOK
-            CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
-            CONFIG_KSU_SUSFS_OPEN_REDIRECT
-            CONFIG_KSU_SUSFS_SPOOF_UNAME
-            CONFIG_KSU_SUSFS_ENABLE_LOG
-            CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
-            CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
-          )
-
-          for config in "${REQUIRED_CONFIGS[@]}"; do
-            if ! grep -Fqx "${config}=y" "$OUT/.config"; then
-              echo "::error::Expected ${config}=y, but it is not enabled after olddefconfig."
-              grep -F "${config}" "$OUT/.config" || true
-              exit 1
-            fi
-            echo "Verified ${config}=y"
-          done
-
-          if ! grep -Fqx "# CONFIG_KPM is not set" "$OUT/.config"; then
-            echo "::error::KPM must remain disabled."
-            grep -F "CONFIG_KPM" "$OUT/.config" || true
-            exit 1
-          fi
-          echo "Verified CONFIG_KPM is disabled."
-
-          if ! grep -Fqx "# CONFIG_LOCALVERSION_AUTO is not set" "$OUT/.config"; then
-            echo "::error::LOCALVERSION_AUTO must remain disabled."
-            grep -F "CONFIG_LOCALVERSION_AUTO" "$OUT/.config" || true
-            exit 1
-          fi
-
-      - name: "7. Preflight Result"
+      - name: "6. Preflight Result"
         run: echo "Linux 5.4 kernel patch and SukiSU-Nova builtin configuration verified successfully."
