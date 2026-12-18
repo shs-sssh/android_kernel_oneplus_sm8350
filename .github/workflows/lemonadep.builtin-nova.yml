@@ -63,26 +63,7 @@ jobs:
           set -euo pipefail
           cd kernel_source
           OUT="${GITHUB_WORKSPACE}/out"
-          DEFCONFIG="arch/arm64/configs/vendor/lahaina-qgki_defconfig"
           IMAGE="$OUT/arch/arm64/boot/Image"
-
-          cat << 'EOF' >> "$DEFCONFIG"
-          CONFIG_SECCOMP_FILTER=y
-          CONFIG_KSU=y
-          CONFIG_KSU_FEATURE_ADBROOT=y
-          CONFIG_KSU_SUSFS=y
-          CONFIG_KSU_SUSFS_SUS_PATH=y
-          CONFIG_KSU_SUSFS_SUS_MAP=y
-          CONFIG_KSU_SUSFS_SUS_MOUNT=y
-          CONFIG_KSU_SUSFS_SUS_KSTAT=y
-          CONFIG_KSU_SUSFS_INLINE_HOOK=y
-          CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y
-          CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
-          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
-          CONFIG_KSU_SUSFS_ENABLE_LOG=y
-          CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
-          CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
-          EOF
 
           MAKE_ARGS=(
             ARCH=arm64
@@ -97,7 +78,7 @@ jobs:
           )
 
           make "${MAKE_ARGS[@]}" vendor/lahaina-qgki_defconfig
-          scripts/config --file "$OUT/.config" --enable SECCOMP_FILTER --disable KPM --disable LOCALVERSION_AUTO
+          scripts/config --file "$OUT/.config" --enable SECCOMP_FILTER --disable LOCALVERSION_AUTO
           make "${MAKE_ARGS[@]}" olddefconfig
           grep -q '^CONFIG_SECCOMP_FILTER=y$' "$OUT/.config"
           grep -q '^# CONFIG_LOCALVERSION_AUTO is not set$' "$OUT/.config"
